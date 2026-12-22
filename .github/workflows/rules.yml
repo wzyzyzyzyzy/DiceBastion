@@ -12,3 +12,5 @@ jobs:
           node-version: 24
       - run: node --check bridge.mjs
       - run: node tests/regression.mjs
+
+      - run: node tests/combat.mjs

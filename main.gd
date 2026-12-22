@@ -42,14 +42,24 @@ var mute=false
 var player=AudioStreamPlayer.new()
 var test=false
 var snap=""
-var oldpos={}
-var transition=0.0
+var motion=preload("res://motion.gd").new()
+var icons={}
+var draw_time=0.0
+var from_cells={}
+var moved_at=-1.0
+var last_note=0.0
+var last_fx=-1.0
+var filming=false
+var drag_id=-1
+var drag_origin=Vector2.ZERO
 var stars=[]
 var hills=[]
 func _ready():
 	texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	font.font_names=PackedStringArray(["Microsoft YaHei","PingFang SC","Noto Sans CJK SC","WenQuanYi Micro Hei"])
 	font.font_weight=600
+	for file in ResourceLoader.list_directory("res://icons/"):
+		if file.ends_with(".svg"):icons[file.get_basename()]=load("res://icons/"+file)
 	for i in range(1,35):tex[i]=load("res://art/%s.png"%i)
 	var rng=RandomNumberGenerator.new()
 	rng.seed=719
@@ -100,17 +110,35 @@ func call_game(a):
 		tone(125)
 		return
 	if d.has("combat"):
-		oldpos.clear()
-		for u in b.get("actors",[]):oldpos[u.id]=world(u.x,u.y)
-		transition=0.0
+		if b.is_empty():
+			elapsed=0.0
+			draw_time=0.0
+			motion.reset()
+			last_fx=-1.0
+		motion.snapshot(d)
 		if not b.is_empty() and d.kills>b.kills:tone(195,0.13)
+		elif clock-last_note>.17:
+			for fx in d.effects:
+				if fx.at>last_fx and fx.type=="hit":
+					tone(104 if fx.get("role",0) in [1,4,8] else 275,.055)
+					last_note=clock
+					break
+		last_fx=d.t
 		b=d
+		if test and not filming:
+			motion.advance(.05,true)
+			draw_time=b.t
 		return
 	if not b.is_empty():
 		tone(740 if d.state.result.won else 150,0.54)
 		paused=false
 		modal=""
 	b={}
+	if a[0]=="move":
+		from_cells.clear()
+		for unit in info.lineup:from_cells[unit.id]=world(unit.x+1,unit.y+.5)
+		moved_at=clock
+	elif a[0] in ["new","nextWave"]:from_cells.clear()
 	s=d.state
 	info=d.info
 	saved=d.get("saved",true)
@@ -134,33 +162,53 @@ func _process(delta):
 	pointer=Vector2.ZERO if test else get_local_mouse_position()
 	if not b.is_empty() and not paused and not title and modal=="" and not test:
 		elapsed+=delta*speed
-		transition+=delta*speed
+
 		if elapsed>=0.05:
 			var n=mini(8,int(elapsed/0.05))
 			elapsed-=n*0.05
 			call_game(["step",n])
+		if not b.is_empty():
+			motion.advance(minf(delta*speed,.095))
+			draw_time=b.t+minf(.05,elapsed)
 	queue_redraw()
 
 func _input(e):
 	if rules.error!="":return
 	if e is InputEventKey and e.pressed and not e.echo:
+		if not title and modal=="" and b.is_empty() and s.phase=="roll" and s.rolled and e.keycode>=KEY_1 and e.keycode<=KEY_5:
+			act(["lock",e.keycode-KEY_1])
 		if e.keycode==KEY_ESCAPE:
+			drag_id=-1
 			if modal!="":modal=""
 			elif selected>=0:selected=-1
 			elif not title:modal="pause"
 		if e.keycode==KEY_F11:
 			var w=get_window()
 			w.mode=Window.MODE_WINDOWED if w.mode==Window.MODE_FULLSCREEN else Window.MODE_FULLSCREEN
-		if e.keycode==KEY_SPACE and not title and modal=="":
+		if e.keycode==KEY_SPACE and not title and modal=="" and drag_id<0:
 			if not b.is_empty():paused=not paused
 			elif s.phase=="roll":call_game(["roll"])
 			elif s.phase=="form" and not s.reserve and not s.facOffer:call_game(["battle"])
 			elif s.phase=="result":call_game(["nextWave"])
+	if e is InputEventMouseButton and not e.pressed and e.button_index==1 and drag_id>=0:
+		var id=drag_id
+		drag_id=-1
+		if e.position.distance_to(drag_origin)>8:
+			for h in shots:
+				if h[0].has_point(e.position) and h[1].size()>0 and h[1][0]=="cell":
+					call_game(["move",id,h[1][1],h[1][2]])
+					return
+		else:act(["cell",0,0,id])
+		return
 	if e is InputEventMouseButton and e.pressed and e.button_index==1:
 		for i in range(shots.size()-1,-1,-1):
 			var h=shots[i]
 			if h[0].has_point(e.position):
 				if not h[1].is_empty():
+					if h[1][0]=="cell" and h[1][3]>=0 and selected<0:
+						drag_id=h[1][3]
+						drag_origin=e.position
+						return
 					act(h[1])
 					shots.clear()
 				return
@@ -232,7 +280,7 @@ func btn(v,x,y,w,h,a,mode=0,t="",n=18):
 	var bg=[PLATE,GOLD,Color("20574e"),Color("4a2831"),BG][mode]
 	var edge=[LINE,GOLD,GREEN,RED,LINE][mode]
 	var color=[WHITE,INK,GREEN,RED,DIM][mode]
-	if a.is_empty():bg=BG;color=LINE;edge=LINE
+	if a.is_empty():bg=BG;color=Color("8195a7");edge=LINE
 	elif hover:bg=bg.lightened(.14);edge=WHITE
 	box(x,y,w,h,bg,edge,7)
 	mid(v,x,y+(h-n)*.5-3,w,n,color)
@@ -304,7 +352,7 @@ func menu():
 	btn("开始守夜",483,715,264,62,["begin"],1,"",23)
 	btn("继续  ·  第 %d 波"%s.wave if saved and s.phase!="end" else "暂无存档",765,715,220,62,["continue"] if saved and s.phase!="end" else [],0)
 	btn("玩法",1003,715,112,62,["pop","help"])
-	mid("布阵自动保存     /     F11 全屏     /     规则 7.9",0,835,1440,15,DIM)
+	mid("布阵自动保存     /     F11 全屏     /     守夜  1.1",0,835,1440,15,DIM)
 
 func hud():
 	box(0,0,1440,80,BG,LINE,0)
@@ -367,6 +415,10 @@ func board():
 	if b.is_empty():
 		for u in info.lineup:
 			var p=world(u.x+1,u.y+.5)
+			if not test and clock-moved_at<.24 and from_cells.has(u.id) and from_cells[u.id]!=p:
+				var phase=smoothstep(0.0,.24,clock-moved_at)
+				p=from_cells[u.id].lerp(p,phase)-Vector2(0,sin(phase*PI)*21)
+			if u.id==drag_id and pointer.distance_to(drag_origin)>8:p=pointer+Vector2(0,35)
 			if u.sub:p+=Vector2(19,4)
 			pawn(u,p,53 if u.sub else 85)
 			if not u.sub:
@@ -378,27 +430,48 @@ func board():
 				art(34,p.x,p.y,84)
 		if not info.facs.any(func(f):return f.type==1):
 			mid("敌 军 来 袭    < < ",625,367,360,20,DIM)
-			mid("点选棋子，再点击蓝色格移动或交换",607,411,400,16,DIM)
+			mid("拖动棋子，或点选蓝格移动与交换",607,411,400,16,DIM)
 	else:
-		for u in b.actors:
-			var p=world(u.x,u.y)
-			p=oldpos.get(u.id,p).lerp(p,min(1.0,transition/.05))
-			var h=104 if u.get("boss",false) else (53 if u.get("sub",false) else 74)
-			p.y=maxf(p.y,232+h)
-			pawn(u,p,h)
+		for f in b.effects:
+			if f.type not in ["warning","zone","burst"]:continue
+			var p=world(f.x,f.y)
+			var c=Color(f.get("color","#ffcd83"))
+			var k=clampf((draw_time-f.at)/f.get("dur",.75),0,1)
+			var r=f.get("r",1)
+			if f.type=="zone" and r>2.4:
+				draw_arc(p,39,0,TAU,48,Color(c,.7),2,true)
+				continue
+			if f.type=="warning":c=RED
+			if f.type=="burst":r*=.3+.7*sqrt(k)
+			draw_set_transform(p,0,Vector2(1,1.18))
+			draw_circle(Vector2.ZERO,r*71,Color(c,.08 if f.type=="zone" else .16))
+			draw_arc(Vector2.ZERO,r*71,0,TAU,64,Color(c,.57),1.8,true)
+			if f.type=="warning" and k>0:draw_arc(Vector2.ZERO,r*71,-PI/2,-PI/2+TAU*k,64,GOLD,4,true)
+			draw_set_transform(Vector2.ZERO)
+		for t in motion.order:pawn(t.actor,t.pos,motion.height(t.actor))
 		var floaters=[]
 		for f in b.effects:
 			var p=world(f.x,f.y)-Vector2(0,39)
-			var age=b.t-f.at
+			var age=draw_time-f.at
 			var c=Color(f.get("color","#ffcd83"))
 			match f.type:
 				"hit":
-					if age<.19:
-						var end=world(f.tx,f.ty)-Vector2(0,39)
-						var dot=p.lerp(end,minf(1,age*7))
-						draw_line(dot.lerp(p,.33),dot,c,3,true)
-						draw_circle(dot,4,WHITE)
+					if age<.2:
+						p=motion.position_of(f.get("source"),world(f.x,f.y))-Vector2(0,36)
+						var end=motion.position_of(f.get("target"),world(f.tx,f.ty))-Vector2(0,36)
+						var k=clampf(age/.19,0,1)
+						var dir=p.direction_to(end)
+						if p.distance_to(end)<95:
+							var start=dir.angle()-1.2+1.85*k
+							draw_arc(p,36+11*sin(k*PI),start,start+1.12,15,Color(c,1-k),5,true)
+							draw_arc(p,39+11*sin(k*PI),start,start+1.12,15,Color(WHITE,1-k),2,true)
+						else:
+							var dot=p.lerp(end,k)-Vector2(0,sin(k*PI)*(33 if f.get("role")==4 else 8))
+							draw_line(dot-dir*22,dot,c,3,true)
+							draw_circle(dot,7,Color(c,.4))
+							draw_circle(dot,3,WHITE)
 				"damage","heal":
+					p=motion.position_of(f.get("target"),world(f.x,f.y))-Vector2(0,39)
 					var label=str(f.text).trim_suffix(".0")
 					var anchor=Vector2(p.x,p.y-50-33*age)
 					for prior in floaters:
@@ -409,55 +482,94 @@ func board():
 						var ww=maxf(34,font.get_string_size(label,0,-1,15).x+12)
 						box(anchor.x-ww*.5,anchor.y,ww,21,Color("0d1524ce"))
 						mid(label,anchor.x-ww*.5,anchor.y,ww,15,GREEN if f.type=="heal" else GOLD)
-				"warning","zone","burst":
-					if f.type=="warning":c=RED
-					var r=minf(f.get("r",1)*71,178)
-					draw_circle(p,r,Color(c,.1))
-					draw_arc(p,r,0,TAU,48,Color(c,.75),2,true)
 				"death":draw_arc(p,12+age*33,0,TAU,20,Color(c,max(0,.7-age)),2)
 
 func pawn(u,p,h):
 	var enemy=u.has("kind")
 	var col=RED if enemy else GREEN
 	var id=sprite(u)
-	var lean=0.0
-	if not b.is_empty():
-		lean=clamp(1.0-(b.t+u.cd-u.get('next',0))*6,0,1)*9
-		if enemy:lean*=-1
-		if u.get("frost",false):col=BLUE
-	draw_set_transform(p,0,Vector2(1,.28))
-	draw_circle(Vector2.ZERO,29,Color("8c0d121e"))
-	draw_arc(Vector2.ZERO,27,0,TAU,28,col,3)
-	draw_set_transform(Vector2.ZERO)
+	var fighting=not b.is_empty()
+	var t=motion.tracks.get(u.id,{}) if fighting else {}
+	var facing=t.get("dir",1)
+	var walk=t.get("walk",0.0)
+	var phase=t.get("pace",0.0)
+	var time=draw_time if fighting else clock
+	var lift=abs(sin(phase))*walk*4.6
+	var swing=clampf((time-t.get("swing",-2.0))/.28,0,1)
+	var hurt=clampf((time-t.get("hurt",-2.0))/.18,0,1)
+	var punch=sin(sqrt(swing)*PI)
+	var recoil=sin(hurt*PI)
+	var angle=.036*t.get("tilt",0)+walk*.047*cos(phase)+facing*(.115*punch-.07*recoil)
+	if u.get("frost",false):col=BLUE
+	if id in [24,26,34]:
+		angle=0.0
+		lift=walk*abs(sin(phase))*.85
+	var shadow=clampf(h*.36,17,35)
+	draw_set_transform(p,0,Vector2(1,.29))
+	draw_circle(Vector2.ZERO,shadow,Color("070e19bc"))
+	draw_arc(Vector2.ZERO,shadow,-.1,PI+.1,26,col,3)
+	var dx=facing*(punch*6-recoil*3)
+	var breathing=sin(time*2.6+float(hash(u.id)%42))*.009
+	draw_set_transform(p+Vector2(dx,-lift),angle,Vector2(1,1+breathing))
 	if id==28:
 		var region=Rect2(0 if u.kind=="red" else 252,0,252,365)
-		draw_texture_rect_region(tex[id],Rect2(p.x+lean-h*.35,p.y-h,h*.7,h),region)
+		draw_texture_rect_region(tex[id],Rect2(-h*.35,-h,h*.7,h),region)
 	else:
-		art(id,p.x+lean,p.y+sin(clock*3+p.x)*1.4,h,h*1.15,id in [22,25,24,27,23])
-	if not b.is_empty():
-		bar(p.x-27,p.y-h-7,54,u.hp/u.max,col)
-		if u.get("shield",0)>0:bar(p.x-27,p.y-h-13,54,u.shield/u.max,BLUE)
-		if u.get("fuse"):mid("!",p.x-15,p.y-h-38,30,24,RED)
-		if b.witch and not enemy and u.hp<=u.max*.3 and u.role>0 and not u.sub:hot(p.x-31,p.y-h,62,h,["witch",u.id,null],"血祭这名濒死士兵")
+		var natural=-1 if id in [3,4,5,11,12,13,15,17,18,19,23,24,26,27,29] else 1
+		art(id,0,0,h,h*1.15,natural!=facing and id!=34)
+	draw_set_transform(Vector2.ZERO)
+	if fighting:
+		var w=70 if u.get("boss",false) else 46
+		bar(p.x-w*.5,p.y-h-7,w,u.hp/u.max,col)
+		if u.get("shield",0)>0:bar(p.x-w*.5,p.y-h-13,w,u.shield/u.max,BLUE)
+		if u.get("fuse"):mid("%.1f"%maxf(0,u.fuse.at-time),p.x-22,p.y-h-36,44,19,RED)
+		var action=["witch",u.id,null] if b.witch and not enemy and u.get("fought",false) and u.hp<=u.max*.3 and u.role>0 and not u.sub else []
+		hot(p.x-26,p.y-h,52,h,action,u.name+"    %d / %d 生命"%[ceil(u.hp),u.max]+("    点击血祭" if action else ""))
+		if recoil>.01:
+			for j in 4:
+				var v=Vector2.from_angle(PI*.5*j+.6)
+				draw_line(p-Vector2(0,37)+v*(6+12*hurt),p-Vector2(0,37)+v*(10+15*hurt),Color(GOLD,recoil),2,true)
 
 func bottom():
 	box(24,680,1004,196,BG,LINE,12)
 	if not b.is_empty():
-		text("交战中    %.1f 秒"%b.t,48,711,25,GOLD)
-		text("击杀 %d     待入场 %d     设施自动施放"%[b.kills,b.waiting],48,763,18,DIM)
+		var left=maxf(0,(100 if int(s.wave)%5==0 else 65)-b.t)
+		text("已暂停" if paused else "交战中",48,704,23,GOLD)
+		text("剩余 %02d 秒"%ceil(left),170,708,18,RED if left<12 else DIM)
+		text("击杀 %d    待入场 %d"%[b.kills,b.waiting],363,708,18,DIM)
+		var bosses=b.actors.filter(func(u):return u.get("boss",false))
+		if bosses.size()>0:
+			for i in bosses.size():
+				var boss=bosses[i]
+				var y=753+i*45
+				text(boss.name,48,y,17,WHITE)
+				bar(213,y+10,243,boss.hp/boss.max,RED)
+				if boss.get("shield",0)>0:bar(213,y+18,243,boss.shield/boss.max,BLUE)
+				text("%d / %d"%[ceil(boss.hp),boss.max],470,y,15,DIM)
+		else:
+			var alive=b.actors.filter(func(u):return not u.has("kind") and u.role>0)
+			for i in mini(10,alive.size()):
+				var u=alive[i]
+				art(sprite(u),76+i*55,826,63,52)
+				bar(55+i*55,835,42,u.hp/u.max,GREEN)
 		btn("继续" if paused else "暂停",621,724,160,66,["pause"],0)
 		btn("速度  ×%d"%speed,797,724,200,66,["speed"],1)
-		if b.witch:text("点击生命不足 30% 的老兵发动血祭",48,820,17,RED)
+		mid("点击濒死老兵血祭" if b.witch else "空格暂停    ·    悬停查看生命",620,817,380,16,DIM)
 		return
 	var rolling=s.phase=="roll"
-	text("点击骰子锁定，保留想要的点数" if rolling else "本波结算   ·   "+info.hands.get(s.get("lastHand",""),""),48,693,17,DIM)
+	text("点击骰子或按 1–5 锁定    ·    空格投掷" if rolling else "本波结算   ·   "+info.hands.get(s.get("lastHand",""),""),48,693,17,DIM)
 	for i in 5:
 		var d=s.dice[i]
+		var preview=false
+		if rolling and s.rolled and modal=="" and selected<0:
+			for j in mini(6,info.options.size()-page*6):
+				if Rect2(1066,358+73*j,330,66).has_point(pointer):preview=i in info.options[page*6+j].ids
 		var x=47+i*111
 		var hover=hot(x,731,98,123,["lock",i] if rolling and s.rolled else [])
 		var val=int(d.value)
 		if clock<shake and not d.locked:val=1+(int(clock*31)+i)%6
 		box(x,731,98,123,Color("354539") if d.locked else PLATE,GOLD if d.locked or hover else LINE)
+		if preview:box(x+8,849,82,5,GREEN)
 		if val>0:
 			var y=741+int(4*sin(clock*51+i)) if shake>clock and not d.locked else 741
 			box(x+18,y,62,62,Color("ffe1a1") if d.locked else WHITE,GOLD,11)
@@ -467,7 +579,7 @@ func bottom():
 			if d.mark:mid(info.marks[d.mark],x,722,98,14,GREEN)
 		else:mid("万能" if s.rolled else "?",x,765,98,30,DIM)
 	if rolling:
-		btn("投 掷 骰 子" if not s.rolled else "重 投   ·   %d 次"%s.rerolls,617,731,228,70,["roll"] if not s.rolled or s.rerolls>0 else [],1,"空格投骰。锁定所有骰子后请先解锁。",22)
+		btn("投 掷 骰 子" if not s.rolled else "重 投   ·   %d 次"%s.rerolls,617,731,228,70,["roll"] if not s.rolled or (s.rerolls>0 and not s.dice.all(func(d):return d.locked)) else [],1,"空格投骰。锁定所有骰子后请先解锁。",22)
 		btn("加投 4 金",857,731,145,70,["paidReroll"] if not s.paid and s.gold>=4 else [])
 		btn("回溯 2 金",617,811,135,43,["buyRewind"] if info.rewind else [])
 		btn("背包 %d"%s.inventory.size(),762,811,110,43,["pop","bag"])
@@ -487,21 +599,25 @@ func side():
 		mid(info.ess[k].name,x+84*i,168,76,15,DIM)
 		mid("+%s%%"%str(float(info.ritual.pcts[k])).trim_suffix(".0"),x+84*i,192,76,18,Color(info.ess[k].color))
 	if not b.is_empty():
-		text("战场记录",x,260,22)
-		var y=320
-		for ev in b.events:
-			paragraph(ev.text,x,y,329,17,DIM,3)
-			y+=85
-		if b.events.is_empty():
-			text("守军正在拦截敌人…",x,310,18,DIM)
-			var allies=b.actors.filter(func(u):return not u.has("kind") and u.role>0)
-			allies.sort_custom(func(a,c):return a.damage>c.damage)
-			for i in mini(5,allies.size()):
-				var unit=allies[i]
-				var row=372+i*69
-				art(sprite(unit),x+31,row+51,52,60)
-				text(info.roles[str(int(unit.role))].name,x+83,row+10,17)
-				text("伤害 %d"%unit.damage,x+199,row+10,17,GOLD)
+		text("守军贡献",x,247,21)
+		text("伤害  /  治疗",1275,252,16,DIM)
+		var allies=b.actors.filter(func(u):return not u.has("kind") and u.role>0)
+		allies.sort_custom(func(a,c):return a.damage+a.healing>c.damage+c.healing)
+		for i in mini(5,allies.size()):
+			var u=allies[i]
+			var row=291+i*58
+			art(sprite(u),x+22,row+47,46,46)
+			text(u.name,x+59,row+2,16)
+			text("%d   /   %d"%[u.damage,u.healing],x+180,row+3,16,WHITE,146,2)
+			bar(x+60,row+34,264,(u.damage+u.healing)/maxf(1,allies[0].damage+allies[0].healing),GREEN if u.healing>u.damage else GOLD)
+		text("战场记录",x,594,19)
+		var y=632
+		for ev in b.events.slice(maxi(0,b.events.size()-3)):
+			text("%02d 秒"%ev.time,x,y,14,DIM)
+			text(ev.text,x+61,y-1,15,RED if ev.kind=="warn" else WHITE,268)
+			hot(x,y,329,29,[],ev.text)
+			y+=38
+		if b.events.is_empty():text("守军正在拦截敌人…",x,y,17,DIM)
 		for i in b.fac.size():text(info.fac[str(int(b.fac[i].type))].name+"   自动",x,765+i*40,17,GREEN)
 		return
 	btn("商店",x,237,102,46,["pop","shop"],2)
@@ -581,11 +697,11 @@ func popup():
 	match modal:
 		"help":
 			var lines=[
-				["01   掷骰","每波掷 5 颗骰子，点选锁定，再重投其余骰子。右侧点选牌型立即结算。"],
+				["01   掷骰","每波掷 5 颗骰子，点选或按 1–5 锁定，再重投其余骰子。右侧点选牌型立即结算。"],
 				["02   招募","三条招精英，四条招霸主，葫芦带副将。两对招两人，五同可得专属设施。"],
 				["03   顺子","连续 4 点招雷电先锋，连续 5 点招五虎统领。作战会提升职业等级。"],
 				["04   取舍","预备队可部署、替换、临时操练或献祭。商店有刻印、纹章与一次性道具。"],
-				["05   防线","蓝格内点击交换站位。盾卫拦车，冰法与炮手触发冻裂，刺客切入后排。"],
+				["05   防线","蓝格内点击或拖动换位。盾牧每三击盾震，霜火扩散冻裂，队友牵制首领时刺客可侧击。"],
 				["06   守夜","每 5 波遭遇首领，守住 15 波获胜。设施和补给自动释放。城防耗尽即失败。"],
 				["操作","空格投骰、开战或暂停，Esc 返回，F11 全屏。战斗中退出会回到开战前。"]]
 			for i in lines.size():
@@ -615,7 +731,8 @@ func popup():
 			text("已获纹章",285,591,19,GOLD)
 			for i in s.badges.size():
 				var item=info.items[s.badges[i]]
-				btn(item.name,285+213*(i%4),634+int(i/4)*52,203,42,["pop","army"],0,item.desc,16)
+				emblem(s.badges[i],285+213*(i%4),634+int(i/4)*52,40)
+				btn(item.name,328+213*(i%4),634+int(i/4)*52,158,42,["pop","army"],0,item.desc,16)
 			if not s.badges:text("暂无纹章",285,638,17,DIM)
 		"sac":
 			var q=info.reserve
@@ -649,30 +766,50 @@ func popup():
 			if r.mvp:mid("最佳守军   "+r.mvp[0].name+"     伤害 %d   治疗 %d"%[r.mvp[0].damage,r.mvp[0].heal],280,578,880,18,DIM)
 			btn("下一波" if s.phase=="result" else "返回主菜单",550,657,340,67,["nextWave"] if s.phase=="result" else ["home"],1)
 
+func emblem(key,x,y,size):
+	if icons.has(key):draw_texture_rect(icons[key],Rect2(x,y,size,size),false)
+
 func shop():
-	text("余额  %d 金"%s.gold,438,160,19,GOLD)
-	btn("背包",918,151,115,44,["pop","bag"])
+	text("余额  %d 金"%s.gold,427,160,19,GOLD)
+	text("补货券 ×%d"%s.orderVouchers,617,163,16,DIM)
+	btn("背包  %d/3"%s.inventory.size(),902,151,141,44,["pop","bag"])
 	for i in 3:
 		var id=s.shop[i]
 		var x=282+i*297
-		box(x,240,280,251,PLATE,LINE)
+		box(x,236,280,264,PLATE,LINE)
 		if not id:
-			mid("已售出",x,341,280,20,DIM)
+			mid("已售出",x,344,280,20,DIM)
 			continue
 		var it=info.items[id]
-		text(it.rar+"   /   "+it.type,x+18,257,15,BLUE)
-		text(it.name,x+18,285,22,GOLD)
-		paragraph(it.desc,x+18,326,244,16,WHITE,4)
+		var accent={"单次":GREEN,"刻印":BLUE,"纹章":GOLD}[it.type]
+		emblem(id,x+15,252,62)
+		text(it.rar+"   /   "+it.type,x+90,253,15,accent)
+		text(it.name,x+90,278,20,WHITE,177)
+		paragraph(it.desc,x+18,325,244,16,DIM,4)
 		var action=["pop","engrave",i] if it.type=="刻印" else ["buy",i]
-		btn("购买   %d 金"%info.prices[i],x+18,428,244,45,action if s.gold>=info.prices[i] else [],1,it.desc)
+		var reason="还差 %d 金"%(info.prices[i]-s.gold) if s.gold<info.prices[i] else ""
+		if it.type=="单次" and s.inventory.size()>=3:reason="背包已满"
+		var discount=it.cost-info.prices[i]
+		var label=("选择骰面" if it.type=="刻印" else "购买")+"   %d 金"%info.prices[i]
+		if discount>0:label+="  ·  省 %d"%discount
+		btn(label if not reason else reason,x+15,437,250,46,action if not reason else [],1,it.desc,17)
 	for i in info.orders.size():
 		var q=info.orders[i]
-		btn(q.name+" %d 金"%q.cost,282+i*223,517,206,48,["refreshShop",false,q.id] if q.ok else [],0,"刷新对应货架",16)
-	text("战场补给    ·    第 2 波起每波限购一次，最多携带两件",282,596,17,DIM)
+		btn(q.name+" %d 金"%q.cost,282+i*223,519,206,48,["refreshShop",false,q.id] if q.ok else [],0,"综合补货更换全部商品，分类补货只更换一个货位。",16)
+	text("战场补给",282,593,20,WHITE)
+	text("第 2 波解锁" if s.wave<2 else ("本波已购入" if s.supplyBought else "本波限购一件"),405,597,16,DIM)
+	text("携带  %d / 2"%s.supplies.size(),1038,598,16,DIM)
 	var j=0
-	for key in info.sup:
+	for key in ["ward","heal","bomb"]:
 		var p=info.sup[key]
-		btn(p.name+"   %d 金"%p.cost,282+j*297,648,280,66,["buySupply",key] if not s.supplyBought and s.wave>=2 and s.gold>=p.cost and s.supplies.size()<2 else [],2,p.desc)
+		var x=282+j*297
+		var can_buy=not s.supplyBought and s.wave>=2 and s.gold>=p.cost and s.supplies.size()<2
+		var hover=hot(x,640,280,97,["buySupply",key] if can_buy else [],p.desc)
+		box(x,640,280,97,PLATE if can_buy else INK,GOLD if hover else LINE)
+		emblem(key,x+13,662,50)
+		text(p.name,x+76,653,17,WHITE if can_buy else DIM)
+		text("%d 金"%p.cost,x+218,653,17,GOLD)
+		paragraph(p.desc,x+76,682,194,14,DIM,2)
 		j+=1
 
 func inventory():
@@ -681,8 +818,9 @@ func inventory():
 		for i in s.inventory.size():
 			var q=info.items[s.inventory[i]]
 			var y=260+i*130
-			text(q.name,285,y,21,GOLD)
-			paragraph(q.desc,285,y+40,508,17,DIM)
+			emblem(s.inventory[i],285,y,58)
+			text(q.name,365,y,21,GOLD)
+			paragraph(q.desc,365,y+40,422,17,DIM)
 			btn("使用",820,y,140,52,["pop","item",i] if s.phase=="roll" and s.rolled else [],2)
 			btn("出售",982,y,140,52,["sellItem",i],3)
 		btn("前往商店",530,675,380,52,["pop","shop"])
@@ -691,7 +829,8 @@ func inventory():
 	for i in 5:
 		btn("第 %d 颗    %d 点"%[i+1,s.dice[i].value],285+i*175,304,159,61,["gamble",i] if modal=="gamble" else ["target",i],2 if i==target else 0)
 	if modal=="item":
-		text(info.items[s.inventory[slot]].desc,285,414,18)
+		emblem(s.inventory[slot],285,395,52)
+		text(info.items[s.inventory[slot]].desc,355,410,18)
 		var opts=info.targets[slot][target]
 		if not opts: text("当前骰子无可用目标",285,515,19,DIM)
 		for i in opts.size():
@@ -699,7 +838,8 @@ func inventory():
 			btn("使用" if q.value==null else "变为 %d"%q.value,285+i*140,526,131,60,["useItem",slot,target,q.arg],1)
 	if modal=="engrave":
 		var id=s.shop[slot]
-		text(info.items[id].desc,285,404,18)
+		emblem(id,285,388,53)
+		text(info.items[id].desc,357,404,18)
 		for i in 6:
 			var f=s.dice[target].faces[i]
 			btn("%d 点"%f.value if not f.mark else info.marks[f.mark],285+i*146,471,131,55,["face",i],2 if face==i else 0)
@@ -758,7 +898,29 @@ func verify():
 	act(["useItem",0,0,null])
 	act(["cell",3,1,1])
 	await capture("unit")
-	act(["cell",5,1,-1])
+	act(["cell",3,1,1])
+	await capture("before-drag")
+	var click=InputEventMouseButton.new()
+	click.button_index=1
+	click.pressed=true
+	click.position=world(4,1.5)-Vector2(0,32)
+	_input(click)
+	click.pressed=false
+	click.position=world(6,1.5)-Vector2(0,32)
+	_input(click)
+	if s.units[0].x!=5 or icons.size()!=23:
+		push_error("Drag or icon validation failed")
+		get_tree().quit(1)
+		return
+	rules.close()
+	rules=preload("res://rules.gd").new()
+	rules.start(true)
+	call_game(["init"])
+	if s.units[0].x!=5 or not s.rolled or not saved:
+		push_error("Save validation failed")
+		get_tree().quit(1)
+		return
+	print("PASS drag, reload, icon count ",icons.size())
 	act(["hand",0])
 	await capture("reserve")
 	act(["deployReserve",[]])
@@ -792,6 +954,15 @@ func campaign():
 			else:call_game(["drillReserve","atk"])
 		await capture("prepared")
 		call_game(["battle"])
+		if wave==10 and OS.get_cmdline_user_args().has("--film"):
+			filming=true
+			for frame in 300:
+				if frame%2==0:call_game(["step",1])
+				if b.is_empty():break
+				motion.advance(.025)
+				draw_time=b.t+.025*(frame%2)
+				await capture("clip/%04d"%frame)
+			filming=false
 		for j in 400:
 			if b.is_empty():break
 			call_game(["step",12])

@@ -3,7 +3,7 @@ import * as E from "./engine.mjs";
 import {createInterface} from "node:readline";
 import fs from "node:fs";
 const file=process.argv[2];
-let s,b,notice="";
+let s,b;
 const role=id=>E.ROLES[id].name;
 const valid=()=>["form","roll"].includes(s.phase);
 function persist(){
@@ -14,7 +14,7 @@ function persist(){
 function view(){
  if(b)return {combat:true,base:b.base,t:b.t,kills:b.killed,waiting:b.queue.length,
    actors:[...b.units,...b.enemies].filter(u=>!u.dead).sort((a,b)=>a.y-b.y).map(u=>({
-   id:u.id,x:u.x,y:u.y,kind:u.kind,role:u.role,hand:u.hand,sub:u.sub,boss:u.boss,hp:u.hp,max:u.max,shield:u.shield,next:u.next,cd:u.cd,
+   id:u.id,fought:u.fought,aim:u.attackTarget,name:u.name,healing:Math.round(u.healed||0),x:u.x,y:u.y,kind:u.kind,role:u.role,hand:u.hand,sub:u.sub,boss:u.boss,hp:u.hp,max:u.max,shield:u.shield,next:u.next,cd:u.cd,
    frost:u.freezeUntil>b.t||u.shatterUntil>b.t, fuse:u.fuse,damage:Math.round(u.damage||0)})),
    effects:b.effects,events:b.events.slice(-5),auto:b.auto,fac:b.facilities,witch:s.commander==="witch"&&!s.witchUsed};
  const wave=E.WAVES[s.wave-1],enemies={};
@@ -43,7 +43,7 @@ function act([cmd,...a]){
    if(b.done){E.finishBattle(s,b);b=null;persist()}
    return view();
  }
- if(cmd==="witch"&&b)return {...view(),ok:E.witchSacrifice(s,b,i,j)};
+ if(cmd==="witch"&&b){const ok=E.witchSacrifice(s,b,i,j);return {...view(),ok}}
  if(b)return view();
  let ok=false;
  if(cmd==="move"&&valid()){
