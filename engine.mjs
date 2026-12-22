@@ -6,7 +6,14 @@ export const essenceChoices=units=>[...new Set(units.flatMap(u=>ROLE_ESSENCE[u.r
 export const MARK_NAMES={gold:"镀金",atk:"攻击",hp:"生命",haste:"迅捷",ritual:"祭祀",drill:"战备"};
 export const DRILL_BONUS={single:4,pair:5,two:6,three:8,small:9,big:10,full:11,four:12};
 export const BOMB_FUSE=1.4;
-export const DIFFICULTIES={standard:{name:"征战",desc:"第4–10波高压构筑 · 成型后收割",hp:1,atk:1},veteran:{name:"险境",desc:"在征战基础上，第4波起额外生命+15%、伤害+12%",hp:1.15,atk:1.12}};
+export const DIFFICULTIES={standard:{name:"征战",desc:"第4–10波高压构筑 · 成型后收割",hp:1,atk:1},veteran:{name:"险境",desc:"在征战基础上，第4波起额外生命+15%、伤害+12%",hp:1.15,atk:1.12},night:{name:"永夜",desc:"险境规则，附带轮换敌方强化",hp:1.15,atk:1.12}};
+export function omen(s){
+ return s.difficulty==="night"?["疾行","铁甲","狂怒"][(s.wave-1)%3]:"";
+}
+export function setStance(s,order){
+ if(s.phase!=="form"||!["normal","guard","rush"].includes(order))return false;
+ s.stance=order;return true;
+}
 export const SUPPLIES={ward:{name:"铁壁护符",cost:2,icon:"⬡",desc:"全军获得35%最大生命护盾"},heal:{name:"急救军旗",cost:3,icon:"✚",desc:"全军恢复40%最大生命并提高攻速15%，持续5秒"},bomb:{name:"破甲火雷",cost:3,icon:"✹",desc:"1.8格范围炮击，短暂降低护甲15点"}};
 export function chapter(w){return Math.ceil(w/5)}
 export function facilityLimit(s){return s.wave>=11?2:1}
@@ -105,7 +112,7 @@ export function ritualInfo(s){let v=s.ritual||{},points=Object.keys(ESSENCE).red
 export function goldBonus(s){return Math.min(6,s.dice.filter(d=>d.mark==="gold").length*3)}
 export function newGame(seed=(Math.random()*4294967295)>>>0,commander="standard",difficulty="standard"){
  seed=(Number(seed)>>>0)||1;if(!COMMANDERS[commander])commander="standard";
- let s={version:79,rulesRevision:RULES_REVISION,seed,random:seed,difficulty:DIFFICULTIES[difficulty]?difficulty:"standard",training:{},ritual:{atk:0,hp:0,haste:0,guard:0},anchor:null,undoRoll:null,recastUsed:false,rewindUsed:false,decoyPosition:{depth:"front",lane:1},shopOrders:0,orderVouchers:0,rewindUses:0,recastUses:0,ritualUsed:false,ritualCount:0,ritualSpend:0,supplies:[],supplyPlan:"auto",supplyBought:false,shopSpend:0,shopUses:0,wave:1,base:20,gold:10,pop:3,xp:{1:0,2:0,3:0,4:0,5:0,6:0,7:0,8:0},reserve:null,drill:null,phase:"roll",rolled:false,rerolls:2,paid:false,refreshes:0,lockedShop:-1,shop:[],inventory:[],badges:[],units:[],facility:null,facility2:null,charge:0,streak:0,gamblerUsed:false,smithUsed:false,merchantUsed:false,witchUsed:false,wildUsed:false,sacXP:0,commander,nextId:1,income:10,spent:0,kills:0,highest:0,log:[],dice:Array.from({length:5},(_,i)=>({id:i,faces:Array.from({length:6},(_,j)=>({value:j+1,mark:null,modified:false})),face:0,value:0,mark:null,locked:false})),facOffer:null};
+ let s={stance:'normal',version:79,rulesRevision:RULES_REVISION,seed,random:seed,difficulty:DIFFICULTIES[difficulty]?difficulty:"standard",training:{},ritual:{atk:0,hp:0,haste:0,guard:0},anchor:null,undoRoll:null,recastUsed:false,rewindUsed:false,decoyPosition:{depth:"front",lane:1},shopOrders:0,orderVouchers:0,rewindUses:0,recastUses:0,ritualUsed:false,ritualCount:0,ritualSpend:0,supplies:[],supplyPlan:"auto",supplyBought:false,shopSpend:0,shopUses:0,wave:1,base:20,gold:10,pop:3,xp:{1:0,2:0,3:0,4:0,5:0,6:0,7:0,8:0},reserve:null,drill:null,phase:"roll",rolled:false,rerolls:2,paid:false,refreshes:0,lockedShop:-1,shop:[],inventory:[],badges:[],units:[],facility:null,facility2:null,charge:0,streak:0,gamblerUsed:false,smithUsed:false,merchantUsed:false,witchUsed:false,wildUsed:false,sacXP:0,commander,nextId:1,income:10,spent:0,kills:0,highest:0,log:[],dice:Array.from({length:5},(_,i)=>({id:i,faces:Array.from({length:6},(_,j)=>({value:j+1,mark:null,modified:false})),face:0,value:0,mark:null,locked:false})),facOffer:null};
  s.units.push(makeUnit(s,1,"single",false,[],3,1),makeUnit(s,2,"single",false,[],1,1));refreshShop(s,true);return s;
 }
 export function makeUnit(s,role,hand,sub=false,marks=[],x=2,y=1){return {id:s.nextId++,role,hand,sub,marks,x,y,fought:false,group:null}}
@@ -275,7 +282,7 @@ export function buyRewind(s){return rewind(s,true)}
 export function glueOptions(s,di){let others=s.dice.filter((_,i)=>i!==di).map(x=>x.value);return [1,2,3,4,5,6].filter(v=>v!==s.dice[di].value&&[1,2,3].some(start=>v>=start&&v<=start+3&&[start,start+1,start+2,start+3].filter(n=>n!==v).every(n=>others.includes(n))))}
 export function sellItem(s,index){if(!["roll","form"].includes(s.phase)||!Number.isInteger(index)||index<0||!s.inventory[index])return false;s.inventory.splice(index,1);gain(s,1);return true}
 export function paidReroll(s){if(s.phase!=="roll"||s.paid||!pay(s,4))return false;s.paid=true;s.rerolls++;return true}
-export function nextWave(s){if(s.phase!=="result"||s.wave>=MAX_WAVE)return false;s.wave++;s.phase="roll";s.reserve=null;s.drill=null;s.undoRoll=null;s.rolled=false;s.rerolls=2+(s.streak>=2?1:0);if(s.streak>=2)s.streak=0;s.dice.forEach(d=>{d.value=0;d.mark=null;d.locked=false});s.paid=false;s.refreshes=0;s.gamblerUsed=s.merchantUsed=s.witchUsed=s.wildUsed=false;s.sacXP=0;s.ritualUsed=false;s.lastHand=null;s.supplyBought=false;s.supplyPlan="auto";s.recastUsed=false;s.rewindUsed=false;refreshShop(s,true);return true}
+export function nextWave(s){if(s.phase!=="result"||s.wave>=MAX_WAVE)return false;s.wave++;s.stance="normal";s.phase="roll";s.reserve=null;s.drill=null;s.undoRoll=null;s.rolled=false;s.rerolls=2+(s.streak>=2?1:0);if(s.streak>=2)s.streak=0;s.dice.forEach(d=>{d.value=0;d.mark=null;d.locked=false});s.paid=false;s.refreshes=0;s.gamblerUsed=s.merchantUsed=s.witchUsed=s.wildUsed=false;s.sacXP=0;s.ritualUsed=false;s.lastHand=null;s.supplyBought=false;s.supplyPlan="auto";s.recastUsed=false;s.rewindUsed=false;refreshShop(s,true);return true}
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 const move=(a,b,dt,speed)=>{let dx=b.x-a.x,dy=b.y-a.y,ds=Math.hypot(dx,dy);if(ds>.001){let m=Math.min(ds,dt*speed);a.x+=dx/ds*m;a.y=clamp(a.y+dy/ds*m,.35,3.65)}};
 const nearest=(a,arr)=>arr.reduce((best,t)=>!best||distance(a,t)<distance(a,best)?t:best,null);
@@ -303,6 +310,12 @@ function death(s,b,t){
 }
 function hit(s,b,target,raw,origin=null){
  if(!target||target.dead||target.hp<=0||target.invuln>b.t)return;
+ if(b.t<10){
+  if(target.side==="enemy"&&origin?.role)raw*=s.stance==="rush"?1.25:s.stance==="guard"?.90:1;
+  if(target.role&&origin?.side==="enemy")raw*=s.stance==="rush"?1.2:s.stance==="guard"?.75:1;
+ }
+ if(target.side==="enemy"&&omen(s)==="铁甲"&&b.t<12)raw*=.80;
+ if(origin?.side==="enemy"&&omen(s)==="狂怒"&&b.t>=10)raw*=1.30;
  if(target.role===6&&origin?.boss&&!target.dodged&&b.units.some(a=>a!==target&&!a.dead&&!a.decoy)){
     target.dodged=true;effect(b,"heal",target.x,target.y,{target:target.id,text:"卸力"});raw*=.50
    }
@@ -320,7 +333,7 @@ function hit(s,b,target,raw,origin=null){
  if(!target.dead&&target.role===1&&target.lv>=3&&origin?.side==="enemy"&&!origin.dead&&origin.range<1&&(!target.reflectAt||target.reflectAt<=b.t)){target.reflectAt=b.t+2;hit(s,b,origin,Math.min(10,Math.round((n-shield)*.2)))}
 }
 function heal(b,u,n,shield=false,origin=null){if(!u||u.dead)return;if(b.pressure&&origin?.role===5)n*=.75;let old=u.hp;u.hp=Math.min(u.max,u.hp+n);if(shield&&old+n>u.max)u.shield=Math.max(u.shield||0,Math.min(u.max*.2,(u.shield||0)+old+n-u.max));if(u.hp>old){b.healing+=u.hp-old;if(origin)origin.healed=(origin.healed||0)+u.hp-old;effect(b,"heal",u.x,u.y,{target:u.id,source:origin?.id,text:"+"+Math.round(u.hp-old)})}}
-export function enemyStats(s,type){let cfg=ENEMIES[type],diff=DIFFICULTIES[s.difficulty]||DIFFICULTIES.standard,mod=s.wave>=4&&s.difficulty==="veteran",press=[4,6,7,8,9].includes(s.wave)&&!cfg.boss&&type!=="bomb",scale=(mod?diff.hp:1)*(press?([8,9].includes(s.wave)?1.08:1.12):1),as=(mod?diff.atk:1)*(press?1.10:1);return {...cfg,hp:Math.round(cfg.hp*scale),atk:Math.round(cfg.atk*as)}}
+export function enemyStats(s,type){let cfg=ENEMIES[type],diff=DIFFICULTIES[s.difficulty]||DIFFICULTIES.standard,mod=s.wave>=4&&["night","veteran"].includes(s.difficulty),press=[4,6,7,8,9].includes(s.wave)&&!cfg.boss&&type!=="bomb",scale=(mod?diff.hp:1)*(press?([8,9].includes(s.wave)?1.08:1.12):1),as=(mod?diff.atk:1)*(press?1.10:1);return {...cfg,speed:omen(s)==="疾行"?cfg.speed*1.25:cfg.speed,hp:Math.round(cfg.hp*scale),atk:Math.round(cfg.atk*as)}}
 function spawn(s,b,q){let cfg=enemyStats(s,q.type);
  let max=cfg.hp;let e={...cfg,kind:q.type,id:"e"+b.nextEnemy++,side:"enemy",spawnAt:b.t,max,hp:max,x:q.x??12.5,y:q.y,next:b.t+cfg.cd,slows:{},freezeUntil:0,freezeResist:0,armorUntil:0,dead:false,nextSlam:Math.max(7,b.t+1.5),nextSkill:b.t+5,summonCount:0,skillCount:0,healCount:0,phase2:false};b.enemies.push(e);if(e.boss)event(b,e.name+" 登场","warn");return e
 }

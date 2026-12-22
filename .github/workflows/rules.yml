@@ -14,3 +14,4 @@ jobs:
       - run: node tests/regression.mjs
 
       - run: node tests/combat.mjs
+      - run: node tests/night.mjs

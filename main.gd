@@ -23,7 +23,10 @@ var tex={}
 var title=true
 var saved=false
 var cmd=1
-var hard=false
+var hard=0
+const ORDERS=["normal","guard","rush"]
+const ORDER_NAMES=["均衡","固守","强攻"]
+const ORDER_HINTS=["全程保持基础属性","前 10 秒守军受到敌人伤害 −25%，输出 −10%","前 10 秒守军输出 +25%，受到敌人伤害 +20%"]
 var modal=""
 var selected=-1
 var marked=[]
@@ -69,6 +72,9 @@ var forms=[]
 var form_at=-3.0
 
 func frame(id,row,index,p,h,dir=1,alpha=1.0):
+	if row in [1,2]:
+		if index%2==1:row+=4
+		index=index>>1
 	var src=Rect2(clampi(index,0,7)*204,row*180,204,180)
 	var factor=h/94.0
 	draw_set_transform(p.round(),0,Vector2(dir,1))
@@ -87,24 +93,27 @@ func animate(u,t,p,h):
 	var hit=now-t.get("hurt",-2)
 	var swing=now-t.get("swing",-2)
 	var delay=u.get("next",0)-now
-	if hit>=0 and hit<.29:
-		row=3
-		n=int(hit*27)
-	elif swing>=0 and swing<.26:
+	var wind=clampf(u.get("cd",1)*.31,.13,.28)
+	var recover=clampf(u.get("cd",1)*.38,.14,.32)
+	if swing>=0 and swing<recover:
 		row=2
-		n=4+int(swing*15)
-	elif u.get("aim")!=null and delay>0 and delay<.23 and t.get("walk",0)<.4:
+		n=8+int(swing*8/recover)
+	elif u.get("aim")!=null and delay<=wind and delay>-.05:
 		row=2
-		n=clampi(int((.23-delay)*17),0,3)
+		n=clampi(int((wind-delay)*8/wind),0,7)
 	elif u.get("fuse"):
 		row=2
-		n=clampi(int((1.4-u.fuse.at+now)*5.7),0,7)
-	elif t.get("walk",0)>.29:
+		n=clampi(int((1.4-u.fuse.at+now)*11.4),0,15)
+	elif t.get("walk",0)>.24:
 		row=1
-		n=int(t.pace*1.28)%8
+		n=int(t.pace)%16
+	elif hit>=0 and hit<.22:
+		row=3
+		n=int(hit*36)
 	elif b.is_empty() and moved_at+.24>clock and from_cells.has(u.id) and from_cells[u.id]!=world(u.x+1,u.y+.5):
 		row=1
-		n=int((clock-moved_at)*32)%8
+		n=int((clock-moved_at)*66)%16
+	if row in [1,2] and hit>=0 and hit<.14:p.x-=dir*2*sin(hit*PI/.14)
 	if id==34:
 		fort(1,p,h*1.14,2 if info.facs.any(func(f):return f.type==1 and f.lv==2) else 1)
 		if row==3:draw_circle(p-Vector2(0,h*.55),17,Color(RED,.35))
@@ -160,15 +169,17 @@ func aura(u,p):
 func formation_strip():
 	var n=forms.size()
 	if not n:return
-	var x=1009-n*83
+	var compact=info.get("omen","")!="" and n>3
+	var step=47 if compact else 83
+	var x=1009-n*step
 	for i in n:
 		var tag=forms[i]
 		var color=tag[1]
 		var pulse=maxf(0,1-(clock-form_at)*.65)
-		box(x,92,78,37,Color(color,.14+pulse*.28),Color(color,.68),6)
-		mid("◆ "+tag[0],x,98,78,16,color)
-		hot(x,92,78,37,[],tag[3])
-		x+=83
+		box(x,92,step-4,37,Color(color,.14+pulse*.28),Color(color,.68),6)
+		mid(("" if compact else "◆ ")+tag[0],x,98,step-4,16,color)
+		hot(x,92,step-4,37,[],tag[3])
+		x+=step
 
 func architecture():
 	var time=clock if b.is_empty() else draw_time
@@ -204,21 +215,24 @@ func gallery():
 	btn("<",285,244,81,45,["browse",-1])
 	btn(">",1074,244,81,45,["browse",1])
 	var elapsed_time=clock-guide_start
-	var current=int(elapsed_time*RATE[guide_row])%8 if guide_frame<0 else guide_frame
+	var count=16 if guide_row in [1,2] else 8
+	var current=int(elapsed_time*RATE[guide_row]*count/8)%count if guide_frame<0 else guide_frame
 	box(290,304,860,242,Color("1c3046"),LINE)
 	for i in 5:
 		var x=376+i*172
 		if guide_row==i:box(x-79,311,158,226,Color("314660"),GOLD)
-		var ix=int(elapsed_time*RATE[i])%8
+		var length=16 if i in [1,2] else 8
+		var ix=int(elapsed_time*RATE[i]*length/8)%length
 		if i==guide_row:ix=current
 		frame(guide_id,i,ix,Vector2(x,478),100)
 		mid(ACTIONS[i],x-77,495,154,18,GOLD if guide_row==i else WHITE)
 		hot(x-79,310,158,226,["row",i])
-	for j in 8:
-		var x=292+j*107
-		box(x,576,99,111,PLATE,GOLD if j==current else LINE)
-		frame(guide_id,guide_row,j,Vector2(x+50,663),61)
-		hot(x,576,99,111,["still",j])
+	for j in count:
+		var width=856.0/count
+		var x=292+j*width
+		box(x,576,width-3,111,PLATE,GOLD if j==current else LINE)
+		frame(guide_id,guide_row,j,Vector2(x+width*.5,654),45 if count==16 else 61)
+		hot(x,576,width-3,111,["still",j])
 	mid("点击动作查看逐帧分解    ·    点击单帧暂停，再点一次播放",270,716,900,17,DIM)
 
 func _ready():
@@ -394,12 +408,12 @@ func act(a):
 			guide_start=clock
 		"still":guide_frame=-1 if guide_frame==a[1] else a[1]
 		"cmd":cmd=a[1]
-		"hard":hard=not hard
+		"hard":hard=(hard+1)%3
 		"continue":title=false
 		"begin":
 			if saved and s.phase!="end":modal="confirm"
 			else:act(["fresh"])
-		"fresh":call_game(["new",0,CMD[cmd],"veteran" if hard else "standard"])
+		"fresh":call_game(["new",0,CMD[cmd],["standard","veteran","night"][hard]])
 		"home":
 			modal=""
 			title=true
@@ -525,13 +539,13 @@ func menu():
 		mid(c.name,x,497,228,24,GOLD if cmd==i else WHITE)
 		paragraph(c.desc,x+20,543,188,17,DIM,4)
 		if cmd==i:box(x+70,650,88,4,GOLD)
-	btn("征战" if not hard else "险境",325,715,140,62,["hard"],0,"切换难度。险境从第 4 波起额外提高敌人生命和伤害。",21)
+	btn(["征战","险境","永夜"][hard],325,715,140,62,["hard"],0,"点击切换。险境第 4 波起敌人生命 +15%、伤害 +12%。永夜额外轮换疾行、铁甲、狂怒。",21)
 	btn("开始守夜",483,715,264,62,["begin"],1,"",23)
 	btn("继续  ·  第 %d 波"%s.wave if saved and s.phase!="end" else "暂无存档",765,715,220,62,["continue"] if saved and s.phase!="end" else [],0)
 	btn("玩法",1003,715,112,62,["pop","help"])
 	btn("角色图鉴    /    37",495,802,216,44,["pop","gallery"])
 	btn("城防建筑    /    6",729,802,216,44,["pop","buildings"])
-	mid("布阵自动保存     /     F11 全屏     /     守夜  1.2",0,860,1440,14,DIM)
+	mid("布阵自动保存     /     F11 全屏     /     守夜  1.3",0,860,1440,14,DIM)
 
 func hud():
 	box(0,0,1440,80,BG,LINE,0)
@@ -547,6 +561,9 @@ func hud():
 	btn("静音" if not mute else "开声",1215,18,85,44,["mute"])
 	btn("菜单",1310,18,100,44,["pop","pause"])
 	formation_strip()
+	if info.get("omen","")!="":
+		var omen={"疾行":"移速 +25%","铁甲":"前12秒减伤20%","狂怒":"10秒后增伤30%"}
+		text("永夜 · "+info.omen+"  "+omen[info.omen],516,99,16,RED)
 	for i in 15:
 		var x=54+i*31
 		var col=GREEN if i+1<s.wave else (GOLD if s.wave==i+1 else LINE)
@@ -613,7 +630,12 @@ func board():
 			if f.type=="zone" and r>2.4:
 				draw_arc(p,39,0,TAU,48,Color(c,.7),2,true)
 				continue
-			if f.type=="warning":c=RED
+			if f.type=="warning" and r>=1.5:
+				c=RED
+				for t in motion.order:
+					var unit=t.actor
+					if unit.get("role",0)>0 and Vector2(unit.x-f.x,unit.y-f.y).length()<=r:
+						draw_arc(t.pos,29,-PI/2,TAU*k-PI/2,36,RED,3,true)
 			if f.type=="burst":r*=.3+.7*sqrt(k)
 			draw_set_transform(p,0,Vector2(1,1.18))
 			draw_circle(Vector2.ZERO,r*71,Color(c,.08 if f.type=="zone" else .16))
@@ -629,6 +651,11 @@ func board():
 			frame(id,4,int(age*12),f.pos,motion.height(f.actor),f.dir,clampf(1.0-(age-.53)*5,0,1))
 		for t in motion.order:pawn(t.actor,t.pos,motion.height(t.actor))
 		var floaters=[]
+		var sums={}
+		for item in b.effects:
+			if item.type=="damage" and draw_time-item.at<.48 and str(item.text).is_valid_float():
+				var entry=sums.get(item.target,[0,0])
+				sums[item.target]=[entry[0]+int(item.text),item.at]
 		for f in b.effects:
 			var p=world(f.x,f.y)-Vector2(0,39)
 			var age=draw_time-f.at
@@ -648,7 +675,13 @@ func board():
 						var end=motion.position_of(f.get("target"),world(f.tx,f.ty))-Vector2(0,36)
 						var k=clampf(age/.19,0,1)
 						var dir=p.direction_to(end)
-						if p.distance_to(end)<95:
+						if p.distance_to(end)<95 or f.get("role") in [1,6,8] or motion.tracks.get(f.get("source"),{}).get("actor",{}).get("kind") in ["wood","boss","red","final"]:
+							var reach=p.distance_to(end)
+							if reach>65:
+								var point=p.lerp(end,.42+.49*sqrt(k))
+								draw_line(point-dir*minf(reach*.38,34),point,Color(c,.84*(1-k)),4,true)
+								draw_line(point-dir*13,point,Color(WHITE,1-k),2,true)
+								p=p.lerp(end,clampf(1-55/reach,0,.64)*sqrt(k))
 							var start=dir.angle()-1.2+1.85*k
 							draw_arc(p,36+11*sin(k*PI),start,start+1.12,15,Color(c,1-k),5,true)
 							draw_arc(p,39+11*sin(k*PI),start,start+1.12,15,Color(WHITE,1-k),2,true)
@@ -660,11 +693,16 @@ func board():
 				"damage","heal":
 					p=motion.position_of(f.get("target"),world(f.x,f.y))-Vector2(0,39)
 					var label=str(f.text).trim_suffix(".0")
-					var anchor=Vector2(p.x,p.y-50-33*age)
+					if age>.55:continue
+					if f.type=="damage" and str(f.text).is_valid_float():
+						if not sums.has(f.target) or sums[f.target][1]!=f.at:continue
+						label=str(sums[f.target][0])
+						sums.erase(f.target)
+					var anchor=Vector2(p.x,p.y-66-23*age)
 					for prior in floaters:
 						if abs(prior.x-anchor.x)<42 and abs(prior.y-anchor.y)<22:
 							anchor.y=prior.y-23
-					if anchor.y>206:
+					if anchor.y>222 and anchor.y>p.y-115:
 						floaters.append(anchor)
 						var ww=maxf(34,font.get_string_size(label,0,-1,15).x+12)
 						box(anchor.x-ww*.5,anchor.y,ww,21,Color("0d1524ce"))
@@ -707,6 +745,8 @@ func bottom():
 		text("已暂停" if paused else "交战中",48,704,23,GOLD)
 		text("剩余 %02d 秒"%ceil(left),170,708,18,RED if left<12 else DIM)
 		text("击杀 %d    待入场 %d"%[b.kills,b.waiting],363,708,18,DIM)
+		if s.get("stance","normal")!="normal" and b.t<10:
+			mid(ORDER_NAMES[ORDERS.find(s.stance)]+"  ·  %d 秒"%ceil(10-b.t),681,692,250,17,GOLD)
 		var bosses=b.actors.filter(func(u):return u.get("boss",false))
 		if bosses.size()>0:
 			for i in bosses.size():
@@ -757,7 +797,8 @@ func bottom():
 	else:
 		var ready=not s.facOffer and not s.reserve
 		btn("迎 战    >" if ready else ("选择设施" if s.facOffer else "请先处理预备队"),617,732,383,72,["battle"] if ready else (["pop","fac"] if s.facOffer else []),1,"",23)
-		mid("可调整站位与采购，开战后自动战斗",617,820,383,16,DIM)
+		for i in 3:
+			btn(ORDER_NAMES[i],617+130*i,815,123,43,["setStance",ORDERS[i]],2 if s.get("stance","normal")==ORDERS[i] else 0,ORDER_HINTS[i],17)
 
 func side():
 	box(1046,99,370,777,BG,LINE,12)
@@ -882,7 +923,7 @@ func popup():
 				["03   顺子","连续 4 点招雷电先锋，连续 5 点招五虎统领。作战会提升职业等级。"],
 				["04   取舍","预备队可部署、替换、临时操练或献祭。商店有刻印、纹章与一次性道具。"],
 				["05   防线","蓝格内点击或拖动换位。盾牧每三击盾震，霜火扩散冻裂，队友牵制首领时刺客可侧击。"],
-				["06   守夜","每 5 波遭遇首领，守住 15 波获胜。设施和补给自动释放。城防耗尽即失败。"],
+				["06   守夜","迎战前可选战术，固守和强攻持续 10 秒。每 5 波有首领，守过 15 波获胜。"],
 				["操作","空格投骰、开战或暂停，Esc 返回，F11 全屏。战斗中退出会回到开战前。"]]
 			for i in lines.size():
 				text(lines[i][0],287,253+i*70,18,GOLD)

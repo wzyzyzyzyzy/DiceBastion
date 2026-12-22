@@ -87,6 +87,17 @@ function rig(id,source){
   if(py>floor-8&&Math.abs(px-x)<8&&![24,34,26,29].includes(id))buf[j+3]=0
   if(id===36||id===37){buf[j]=min(255,buf[j]*1.25+22);buf[j+1]*=.79;buf[j+2]*=.86}
  }
+ // Clear disconnected scraps from the cutout before extracting any parts.
+ const visited=new Uint8Array(40000)
+ for(let p=0;p<40000;p++){
+  if(visited[p]||!buf[p*4+3])continue
+  const group=[p];visited[p]=1
+  for(let i=0;i<group.length;i++)for(const d of [-201,-200,-199,-1,1,199,200,201]){
+   const q=group[i]+d
+   if(buf[q*4+3]&&!visited[q]){visited[q]=1;group.push(q)}
+  }
+  if(group.length<85)for(const q of group)buf[q*4+3]=0
+ }
  c.putImageData(data,0,0)
  let weapon,head,legs=[],extras=[]
  const robe=[3,5,11,13,17,19,29,31,33].includes(id)
@@ -128,18 +139,15 @@ function rig(id,source){
    joint(w,0,-3,0,4,10,'#76432d','#dfac68')
   }else remove(base,weapon)
   const hcx=({1:99,2:94,3:106,4:104,5:107,6:122,7:103,8:105,9:98,10:99,11:104,12:101,13:105,14:113,15:100,16:97,17:104,18:105,19:105,20:107,21:96,23:103,25:100,27:104,28:68,29:105,30:104,31:99,32:100,33:105,35:144,36:103,37:100})[id]
-  head=part(base,[hcx-31,20,hcx+31,20,hcx+29,neck-9,hcx+14,neck+1,hcx-11,neck+2,hcx-31,neck-10]);remove(base,head)
+  head=part(base,[hcx-31,20,hcx+31,20,hcx+29,neck-9,hcx+14,neck+1,hcx-11,neck+2,hcx-31,neck-10])
   if(id===27){let hc=ctx(head);hc.globalCompositeOperation="source-over";poly(hc,[89,52,113,51,116,70,103,78,91,71],"#292735");poly(hc,[91,55,103,59,113,56,102,65],"#d34921");stroke(hc,103,59,103,73,3,"#7e695d");stroke(hc,92,56,103,59,2,"#ccc0a5")}
+  if(id===27)c.drawImage(head,0,0)
   if(!robe||id===33){
    const legTop=y+10
    for(const side of [-1,1]){
-    const footX=x+side*({6:42,7:34,14:32,20:30,21:26,28:12,35:12}[id]||23)
     const cut=part(base,[x,legTop,x+side*43,legTop,x+side*57,floor+3,x,floor+3])
     remove(base,cut)
-    const kneeY=legTop+(floor-legTop)*.47
-    const shin=part(cut,[0,kneeY-3,200,kneeY-3,200,193,0,193])
-    const thigh=part(cut,[0,0,200,0,200,kneeY+3,0,kneeY+3])
-    legs.push({side,shin,thigh,kneeY,footX,legTop})
+    legs.push({side,cut,legTop})
    }
   }else{
    for(const side of [-1,1]){
@@ -171,40 +179,37 @@ function pose(R,row,i){
  const img=surface(272,240),c=ctx(img),frame=i*pi/4
  const walk=row===1?1:0,cast=row===2?1:0,flinch=row===3?1:0,dead=row===4?1:0
  const breathe=row===0?sin(frame+.29):0
- const stride=walk*sin(frame),hop=walk*abs(sin(frame))
- const attack=cast*[-.1,-.38,-.6,-.25,.88,1,.54,.11][i]
- const jerk=flinch*[.18,.82,1,.68,.47,.28,.14,.03][i]
- const fall=dead*[.02,.14,.27,.45,.68,.86,.97,1][i]
- const collapse=dead*[0,.05,.18,.42,.68,.9,1,1][i]
+ const stride=walk*sin(frame),hop=walk*cos(frame)**2
+ const attack=cast*[0,-.07,-.19,-.32,-.44,-.46,-.27,.12,.66,.94,1,.89,.67,.42,.19,.05][2*i]
+ const jerk=flinch*[.18,.82,1,.68,.47,.28,.14,.03][Math.floor(i)]
+ const fall=dead*[.02,.14,.27,.45,.68,.86,.97,1][Math.floor(i)]
+ const collapse=dead*[0,.05,.18,.42,.68,.9,1,1][Math.floor(i)]
  const magic=['ice','light','fire','void','coin'].includes(type)
  const color=palette[type]||'#fff4bc'
  const mat=id>=15&&id<=19?'#b88537':id>20?'#665042':kit[id<=8?id-1:(id<=14?id-9:id-15)]||'#3a4355'
  const edge=id>=15&&id<=19?'#ffdf83':'#b3a68d'
  // Place the pelvis above a stationary contact plane. Both legs are solved in world coordinates.
- const dx=dir*(attack*11-jerk*8-fall*13)
+ const dx=dir*(attack*8-jerk*6-fall*13)
  const dy=-hop*5+jerk*5+abs(attack)*3+collapse*(floor-y-6)+breathe*1.35
- const rot=dir*(walk*.09+attack*.14-jerk*.27-fall*1.33)
+ const rot=dir*(walk*.05+stride*.025+attack*.12-jerk*.18-fall*1.33)
  const scale=type==='hound'?.76:type==='spider'?.73:type==='cart'?.83:.88
  c.translate(136+fall*30,174-fall*(id===22?23:13));c.scale(scale*dir,scale);c.translate(-x,-floor)
  const pelvis=[x+dx,y+dy]
  for(const leg of legs){
-  const {side,boot,thigh,shin,kneeY,footX,legTop}=leg
+  const {side,boot,legTop}=leg
   const step=dir*stride*side,lift=max(0,side*cos(frame))*walk
   if(boot){
-   piece(c,boot,x+side*14,floor-11,-step*.24,step*11+dx*.36,-lift*7+collapse*6)
+   piece(c,boot,x+side*14,floor-11,-step*.24,step*9+dx*.65,-lift*5+collapse*6)
    continue
   }
-  const a=x+side*12+dx,b=legTop-2+dy
-  const fx=footX+step*22+dir*(fall*18+attack*side*3),fy=floor-4-lift*14
-  const kx=(fx+a)*.5+dir*(lift*12+abs(attack)*3+fall*10+jerk*4)
-  const ky=(b+fy)*.5-4*lift-12*fall
-  const kneeX=x+side*19
-  const upperAngle=Math.atan2(ky-b,kx-a)-Math.atan2(kneeY-legTop,kneeX-x-side*12)
-  const lowerAngle=Math.atan2(fy-ky,fx-kx)-Math.atan2(floor-4-kneeY,footX-kneeX)
-  joint(c,a,b-4,kx,ky,id===21?7:11,mat,edge)
-  piece(c,thigh,x+side*12,legTop,upperAngle,dx,dy-2)
-  joint(c,kx,ky,fx,fy-3,id===21?6:9,mat,edge)
-  piece(c,shin,footX,floor-4,lowerAngle,fx-footX,fy-floor+4)
+  // Continuous painted silhouette, bending progressively from the hip to the sole.
+  const len=floor-legTop+1
+  const bend=t=>dx*(1-t)+t*(step*17+dir*(fall*35+attack*side*3))+dir*sin(pi*t)*(lift*8+fall*10)
+  const drop=t=>min(dy-3,len*.62)*(1-t)-lift*11*t
+  for(let j=0;j<len;j++){
+   const t=j/len,sy=legTop+j,yy=sy+drop(t)
+   c.drawImage(leg.cut,0,sy,200,1,bend(t),yy,200,2.2+drop(t+1/len)-drop(t))
+  }
  }
  c.save();c.translate(...pelvis);c.rotate(rot);c.translate(-x,-y)
  if(weapon){
@@ -212,13 +217,13 @@ function pose(R,row,i){
   const coreY=(y+neck)/2
   joint(c,x,y+6,x,neck-4,id===21?16:24,mat,edge)
   const gun=type==='gun',bow=type==='bow',chop=['axe','club','hammer','great','cut'].includes(type)
-  let tilt=.045*breathe+.12*stride-.44*jerk+.72*fall
+  let tilt=.045*breathe+.065*stride-.24*jerk+.72*fall
   let vx=0,vy=0
   if(bow){vx=attack*13;vy=-cast*5;tilt-=attack*.09}
   else if(gun){vx=-max(0,attack)*13;vy=-abs(attack)*6;tilt-=max(0,attack)*.18}
   else if(magic){vx=attack*11;vy=-abs(attack)*14;tilt+=attack*.39}
-  else if(chop){vx=attack*18;vy=-abs(attack)*6;tilt+=attack*(type==='cut'?-.97:type==="hammer"?.72:1.03)}
-  else {vx=attack*24;vy=-8*attack;tilt-=attack*.53}
+  else if(chop){vx=attack*13;vy=-abs(attack)*6;tilt+=attack*(type==='cut'?-.97:type==="hammer"?.72:1.03)}
+  else {vx=attack*17;vy=-8*attack;tilt-=attack*.53}
   const wx=hx+dir*vx,wy=hy+vy+fall*7
   const sx=x+Math.sign(hx-x)*15,sy=neck+11
   const ex=(wx+sx)/2-dir*(6+max(0,-attack)*8),ey=(sy+wy)/2+10
@@ -230,9 +235,7 @@ function pose(R,row,i){
    stroke(c,wx,hy+40,wx-dir*(35+pull),hy-2,1,'#ffe0a4')
    joint(c,x-23,neck+7,wx-dir*(43+pull),hy-2,5,mat,edge)
   }
-  piece(c,head,x,neck,dir*(.033*cos(frame)+.09*stride-.16*jerk+.31*fall-.09*attack),0,breathe*.8+fall*7)
   piece(c,weapon,hx,hy,dir*tilt,wx-hx,wy-hy)
-  if([15,27,32].includes(id)&&abs(attack)<.7)piece(c,head,x,neck,dir*(.033*cos(frame)+.09*stride-.16*jerk+.31*fall-.09*attack),0,breathe*.8+fall*7)
   if(magic||type==='lightning'||gun){
    const tip=gun?38:magic?42:37
    const ang=dir*tilt+(gun?dir*.99:magic?0:dir*.94)
@@ -301,8 +304,8 @@ function pose(R,row,i){
   const source=await loadImage(path.join(root,'art',({35:28,36:23,37:25}[id]||id)+'.png'))
   const rigged=rig(id,source),folder=path.join(output,String(id))
   fs.mkdirSync(folder,{recursive:true})
-  for(let row=0;row<5;row++)for(let i=0;i<8;i++){
-    const frame=pose(rigged,row,i)
+  for(let row=0;row<7;row++)for(let i=0;i<8;i++){
+    const frame=pose(rigged,row>=5?row-4:row,i+(row>=5?.5:0))
     const dst=surface(204,180);ctx(dst).drawImage(frame,0,1.5,204,180)
     fs.writeFileSync(path.join(folder,row+'-'+i+'.png'),dst.toBuffer('image/png'))
     if(row===0&&i===0)p.drawImage(frame,43,14,186,186,((id-1)%8)*170,Math.floor((id-1)/8)*160,170,170)

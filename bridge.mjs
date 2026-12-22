@@ -20,7 +20,7 @@ function view(){
  const wave=E.WAVES[s.wave-1],enemies={};
  for(const batch of wave.batches)for(let j=0;j<batch.length;j+=2)enemies[batch[j]]=(enemies[batch[j]]||0)+batch[j+1];
  const opts=E.options(s),seen=new Set();
- return {state:s,info:{wave,enemies,enemy:E.ENEMIES,cmd:E.COMMANDERS,roles:E.ROLES,fac:E.FAC,items:E.ITEMS,
+ return {state:s,info:{omen:E.omen(s),wave,enemies,enemy:E.ENEMIES,cmd:E.COMMANDERS,roles:E.ROLES,fac:E.FAC,items:E.ITEMS,
  hands:E.HANDS,marks:E.MARK_NAMES,ess:E.ESSENCE,sup:E.SUPPLIES,ritual:E.ritualInfo(s),pop:E.usedPop(s),
  cost:E.COSTS[s.pop+1]||0,options:opts.map((o,i)=>({...o,i,title:o.units.map(u=>role(u.role)).join(" + "),mark:o.units.flatMap(u=>u.marks).map(m=>E.MARK_NAMES[m]).join(" ")})).filter(o=>{
  const k=[o.kind,o.title,o.mark,o.facility,o.units.map(u=>u.marks.join()).join("/")].join("|");if(seen.has(k))return false;seen.add(k);return true}),
@@ -53,7 +53,7 @@ function act([cmd,...a]){
  }else if(cmd==="lock"&&s.phase==="roll"&&s.rolled){s.dice[i].locked=!s.dice[i].locked;ok=true}
  else if(cmd==="gamble"&&s.commander==="gambler"&&s.rolled&&s.phase==="roll"&&!s.gamblerUsed){E.rollDie(s,s.dice[i]);s.gamblerUsed=true;ok=true}
  else if(cmd==="hand")ok=E.stageHand(s,E.options(s)[i]);
- else if(["roll","paidReroll","buyRewind","deployReserve","drillReserve","sacrificeReserve","sacrifice","chooseFacility","placeDecoy","expand","buySupply","train","refreshShop","buy","useItem","sellItem","nextWave","setSupplyPlan"].includes(cmd))ok=E[cmd](s,...a);
+ else if(["roll","paidReroll","buyRewind","deployReserve","drillReserve","sacrificeReserve","sacrifice","chooseFacility","placeDecoy","expand","buySupply","train","refreshShop","buy","useItem","sellItem","nextWave","setSupplyPlan","setStance"].includes(cmd))ok=E[cmd](s,...a);
  if(ok)persist();
  return {...view(),ok:!!ok};
 }
