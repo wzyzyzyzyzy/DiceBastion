@@ -3,7 +3,7 @@ import * as E from "./engine.mjs";
 import {createInterface} from "node:readline";
 import fs from "node:fs";
 const file=process.argv[2];
-let s,b;
+let s,b,endHold=0;
 const role=id=>E.ROLES[id].name;
 const valid=()=>["form","roll"].includes(s.phase);
 function persist(){
@@ -16,7 +16,7 @@ function view(){
    actors:[...b.units,...b.enemies].filter(u=>!u.dead).sort((a,b)=>a.y-b.y).map(u=>({
    id:u.id,fought:u.fought,aim:u.attackTarget,name:u.name,healing:Math.round(u.healed||0),x:u.x,y:u.y,kind:u.kind,role:u.role,hand:u.hand,sub:u.sub,boss:u.boss,hp:u.hp,max:u.max,shield:u.shield,next:u.next,cd:u.cd,
    frost:u.freezeUntil>b.t||u.shatterUntil>b.t, fuse:u.fuse,damage:Math.round(u.damage||0)})),
-   effects:b.effects,events:b.events.slice(-5),auto:b.auto,fac:b.facilities,witch:s.commander==="witch"&&!s.witchUsed};
+   effects:b.effects.filter(f=>!endHold||b.t+endHold-f.at<(f.dur||.75)),events:b.events.slice(-5),auto:b.auto,fac:b.facilities,witch:s.commander==="witch"&&!s.witchUsed};
  const wave=E.WAVES[s.wave-1],enemies={};
  for(const batch of wave.batches)for(let j=0;j<batch.length;j+=2)enemies[batch[j]]=(enemies[batch[j]]||0)+batch[j+1];
  const opts=E.options(s),seen=new Set();
@@ -37,10 +37,10 @@ function act([cmd,...a]){
    return {saved:true,...view()};
  }
  if(cmd==="new"){s=E.newGame(i||undefined,j,k);b=null;persist();return view()}
- if(cmd==="battle"){if(!b){persist();b=E.startBattle(s)}return view()}
+ if(cmd==="battle"){if(!b){endHold=0;persist();b=E.startBattle(s)}return view()}
  if(cmd==="step"&&b){
    for(let n=0;n<Math.min(i,12)&&!b.done;n++)E.step(s,b);
-   if(b.done){E.finishBattle(s,b);b=null;persist()}
+   if(b.done){if(endHold<.68){endHold+=i*.05;return {...view(),t:b.t+endHold,ending:true}} E.finishBattle(s,b);b=null;persist()}
    return view();
  }
  if(cmd==="witch"&&b){const ok=E.witchSacrifice(s,b,i,j);return {...view(),ok}}

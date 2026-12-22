@@ -54,7 +54,175 @@ var drag_id=-1
 var drag_origin=Vector2.ZERO
 var stars=[]
 var hills=[]
+const CAST_NAMES=["","盾卫","弓手","冰法","炮手","牧师","刺客","雷电先锋","五虎统领","精英盾卫","精英弓手","精英冰法","精英炮手","精英牧师","精英刺客","霸主骑士","霸主弓手","霸主冰法","霸主炮兵","霸主牧师","霸主刺客","木偶杂兵","疾风猎犬","铁皮重甲","自爆攻城车","暗影射手","裂变母体","破城锤将","焚城双子 · 赤","终焉骰神","老千赌徒","血祭巫医","大匠师","吝啬商人","稻草人","焚城双子 · 蓝","精英重甲","精英射手"]
+const ACTIONS=["待机","移动","攻击","受伤","死亡"]
+const RATE=[6.0,12.0,15.0,24.0,12.0]
+const FAC_COLORS=[WHITE,GOLD,Color("fff2be"),BLUE,Color("ff9560"),GREEN,Color("d591ff")]
+var atlas={}
+var keep=preload("res://realm/keep.png")
+var towers=preload("res://realm/forts.png")
+var guide_id=1
+var guide_start=0.0
+var guide_row=1
+var guide_frame=-1
+var forms=[]
+var form_at=-3.0
+
+func frame(id,row,index,p,h,dir=1,alpha=1.0):
+	var src=Rect2(clampi(index,0,7)*204,row*180,204,180)
+	var factor=h/94.0
+	draw_set_transform(p.round(),0,Vector2(dir,1))
+	draw_texture_rect_region(atlas[int(id)],Rect2(-102*factor,-132*factor,204*factor,180*factor),src,Color(1,1,1,alpha))
+	draw_set_transform(Vector2.ZERO)
+
+func animate(u,t,p,h):
+	var id=sprite(u)
+	if u.get("kind")=="blue":id=35
+	if u.get("kind")=="eliteShooter":id=37
+	if u.get("kind")=="eliteArmor":id=36
+	var now=draw_time if not b.is_empty() else clock
+	var row=0
+	var n=int((now+float(hash(u.id)%49)*.09)*6)%8
+	var dir=t.get("dir",1)
+	var hit=now-t.get("hurt",-2)
+	var swing=now-t.get("swing",-2)
+	var delay=u.get("next",0)-now
+	if hit>=0 and hit<.29:
+		row=3
+		n=int(hit*27)
+	elif swing>=0 and swing<.26:
+		row=2
+		n=4+int(swing*15)
+	elif u.get("aim")!=null and delay>0 and delay<.23 and t.get("walk",0)<.4:
+		row=2
+		n=clampi(int((.23-delay)*17),0,3)
+	elif u.get("fuse"):
+		row=2
+		n=clampi(int((1.4-u.fuse.at+now)*5.7),0,7)
+	elif t.get("walk",0)>.29:
+		row=1
+		n=int(t.pace*1.28)%8
+	elif b.is_empty() and moved_at+.24>clock and from_cells.has(u.id) and from_cells[u.id]!=world(u.x+1,u.y+.5):
+		row=1
+		n=int((clock-moved_at)*32)%8
+	if id==34:
+		fort(1,p,h*1.14,2 if info.facs.any(func(f):return f.type==1 and f.lv==2) else 1)
+		if row==3:draw_circle(p-Vector2(0,h*.55),17,Color(RED,.35))
+	else:
+		frame(id,row,n,p,h,dir)
+
+func fort(k,p,size,lv,active=0.0):
+	var j=int(k)-1
+	var col=FAC_COLORS[j+1]
+	var src=Rect2(512*(j%3),0 if j<3 else 491,512,490 if j<3 else 533)
+	var time=clock if b.is_empty() else draw_time
+	var pos=p-Vector2(0,3*sin(time*2.8) if k==4 else 0)
+	var center=pos-Vector2(0,size*.47)
+	for n in 4:draw_circle(center,size*(.27+n*.06),Color(col,.04+.05*active))
+	draw_texture_rect_region(towers,Rect2(pos.x-size*.5,pos.y-size,size,size),src)
+	if lv==2:
+		for n in [-1,1]:draw_circle(pos+Vector2(n*5,-3),3,GOLD)
+	if active>0:
+		for i in 6:
+			var a=i*TAU/6+time*3
+			draw_circle(center+Vector2.from_angle(a)*size*.43,2.6,col)
+
+func synergies():
+	var ids=s.units.map(func(u):return int(u.role))
+	var tags=[]
+	if 3 in ids and 4 in ids:tags.append(["霜火",BLUE,[3,4],"炮击霜印触发冻裂，扩散至附近普通敌人"])
+	if 1 in ids and 5 in ids:tags.append(["盾牧",GREEN,[1,5],"牧师在场时盾卫每第三击追加盾震"])
+	if 6 in ids and ids.size()>1:tags.append(["侧击",Color("d3a7ff"),[6],"队友牵制正面首领时刺客获得侧击加成"])
+	if 7 in ids and 8 in ids and "T06" in s.badges:tags.append(["顺子",GOLD,[7,8],"五虎统领附近触发顺子共鸣"])
+	if s.units.any(func(u):return u.hand=="full"):tags.append(["葫芦",GOLD,[],"主副将共生，阵亡时触发共鸣"])
+	if s.units.any(func(u):return u.hand=="four"):tags.append(["霸主",GOLD,[],"四条召唤的霸主获得高额生命与攻击加成"])
+	if tags.size()>forms.size() and not test:form_at=clock
+	forms=tags
+
+func aura(u,p):
+	if u.has("kind"):return
+	var time=clock if b.is_empty() else draw_time
+	for group in forms:
+		if u.role not in group[2] and not (group[0]=="霸主" and u.get("hand")=="four") and not (group[0]=="葫芦" and u.get("hand")=="full"):continue
+		var color=group[1]
+		var flash=clampf(1-(clock-form_at)*.7,0,1)
+		var r=28+flash*10
+		draw_set_transform(p,0,Vector2(1,.36))
+		for j in 3:
+			var a=time*1.6+j*TAU/3
+			draw_arc(Vector2.ZERO,r,a,a+1.48,14,Color(color,.78),2.5,true)
+		draw_set_transform(Vector2.ZERO)
+		for j in 3:
+			var k=fposmod(time*.6+j*.36,1)
+			draw_circle(p+Vector2(25*cos(j*2.9+time),-k*(27+flash*44)),1.7+flash,Color(color,1-k))
+		break
+
+func formation_strip():
+	var n=forms.size()
+	if not n:return
+	var x=1009-n*83
+	for i in n:
+		var tag=forms[i]
+		var color=tag[1]
+		var pulse=maxf(0,1-(clock-form_at)*.65)
+		box(x,92,78,37,Color(color,.14+pulse*.28),Color(color,.68),6)
+		mid("◆ "+tag[0],x,98,78,16,color)
+		hot(x,92,78,37,[],tag[3])
+		x+=83
+
+func architecture():
+	var time=clock if b.is_empty() else draw_time
+	for i in 2:
+		var p=Vector2(144,303+184*i)
+		for j in 4:
+			draw_circle(p,10+j*5+sin(time*8+i)*3,Color(1,.57,.11,.049))
+		for j in 6:
+			var phase=fposmod(time*.7+j*.37,1.0)
+			draw_circle(p+Vector2(sin(j*8+time*2)*11,-phase*41),1.6,Color(GOLD,1-phase))
+	var fac=info.facs if b.is_empty() else b.fac
+	var slot_index=0
+	for f in fac:
+		if f.type==1:continue
+		var pos=Vector2(85,368+slot_index*204)
+		var age=time-f.get("firedAt",-10)
+		var active=1.0 if age<1.0 or f.get("until",0)>time else 0.0
+		fort(f.type,pos,110,f.lv,active)
+		hot(pos.x-49,pos.y-98,98,98,[],info.fac[str(int(f.type))].name+"   Lv.%d"%f.lv+"  "+info.fac[str(int(f.type))].desc)
+		if age>=0 and age<.56 and f.get("aimPoint"):
+			var dst=world(f.aimPoint.x,f.aimPoint.y)-Vector2(0,28)
+			var start=pos-Vector2(0,48)
+			var c=FAC_COLORS[int(f.type)]
+			var k=age/.56
+			var orb=start.lerp(dst,k)-Vector2(0,sin(k*PI)*55)
+			draw_line(orb.lerp(start,.15),orb,c,3,true)
+			draw_circle(orb,10,Color(c,.45))
+			draw_circle(orb,5,WHITE)
+		slot_index+=1
+
+func gallery():
+	mid(CAST_NAMES[guide_id]+"   %02d / 37"%guide_id,415,240,610,23,GOLD)
+	btn("<",285,244,81,45,["browse",-1])
+	btn(">",1074,244,81,45,["browse",1])
+	var elapsed_time=clock-guide_start
+	var current=int(elapsed_time*RATE[guide_row])%8 if guide_frame<0 else guide_frame
+	box(290,304,860,242,Color("1c3046"),LINE)
+	for i in 5:
+		var x=376+i*172
+		if guide_row==i:box(x-79,311,158,226,Color("314660"),GOLD)
+		var ix=int(elapsed_time*RATE[i])%8
+		if i==guide_row:ix=current
+		frame(guide_id,i,ix,Vector2(x,478),100)
+		mid(ACTIONS[i],x-77,495,154,18,GOLD if guide_row==i else WHITE)
+		hot(x-79,310,158,226,["row",i])
+	for j in 8:
+		var x=292+j*107
+		box(x,576,99,111,PLATE,GOLD if j==current else LINE)
+		frame(guide_id,guide_row,j,Vector2(x+50,663),61)
+		hot(x,576,99,111,["still",j])
+	mid("点击动作查看逐帧分解    ·    点击单帧暂停，再点一次播放",270,716,900,17,DIM)
+
 func _ready():
+	for i in range(1,38):atlas[i]=load("res://atlas/%d.png"%i)
 	texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	font.font_names=PackedStringArray(["Microsoft YaHei","PingFang SC","Noto Sans CJK SC","WenQuanYi Micro Hei"])
 	font.font_weight=600
@@ -141,6 +309,7 @@ func call_game(a):
 	elif a[0] in ["new","nextWave"]:from_cells.clear()
 	s=d.state
 	info=d.info
+	synergies()
 	saved=d.get("saved",true)
 	page=0
 	if a[0] in ["expand","sacrifice"]:marked=[]
@@ -216,6 +385,14 @@ func _input(e):
 func act(a):
 	tone(620 if a[0]!="roll" else 320)
 	match a[0]:
+		"browse":
+			guide_id=posmod(guide_id-1+a[1],37)+1
+			guide_frame=-1
+		"row":
+			guide_row=a[1]
+			guide_frame=-1
+			guide_start=clock
+		"still":guide_frame=-1 if guide_frame==a[1] else a[1]
 		"cmd":cmd=a[1]
 		"hard":hard=not hard
 		"continue":title=false
@@ -300,7 +477,7 @@ func sprite(u):
 		elif u.hand in ["three","full"] and not u.sub:id+=8
 	return id
 func world(x,y):
-	return Vector2(71+71*x,264+100*y)
+	return Vector2(71+71*x,289+87*y)
 func bar(x,y,w,p,c):
 	box(x,y,w,6,INK,Color.TRANSPARENT,3)
 	if p>0:box(x+1,y+1,(w-2)*clamp(p,0,1),4,c,Color.TRANSPARENT,2)
@@ -309,7 +486,7 @@ func scenery():
 	for i in 90:
 		draw_rect(Rect2(0,i*10,1440,10),Color("0a152a").lerp(Color("466479"),min(i/46.0,1.0)))
 	for pt in stars:draw_circle(pt,1+sin(pt.x+clock)*.5,Color("adcbdc"))
-	var moon=Vector2(1024,143) if title else Vector2(835,118)
+	var moon=Vector2(1024,143) if title else Vector2(-200,-200)
 	for j in range(13,0,-1):draw_circle(moon,35+j*6,Color(1,.84,.55,.017))
 	draw_circle(moon,35,Color("ffe7b8"))
 	draw_circle(moon+Vector2(-11,-7),30,Color("1f344b"))
@@ -352,7 +529,9 @@ func menu():
 	btn("开始守夜",483,715,264,62,["begin"],1,"",23)
 	btn("继续  ·  第 %d 波"%s.wave if saved and s.phase!="end" else "暂无存档",765,715,220,62,["continue"] if saved and s.phase!="end" else [],0)
 	btn("玩法",1003,715,112,62,["pop","help"])
-	mid("布阵自动保存     /     F11 全屏     /     守夜  1.1",0,835,1440,15,DIM)
+	btn("角色图鉴    /    37",495,802,216,44,["pop","gallery"])
+	btn("城防建筑    /    6",729,802,216,44,["pop","buildings"])
+	mid("布阵自动保存     /     F11 全屏     /     守夜  1.2",0,860,1440,14,DIM)
 
 func hud():
 	box(0,0,1440,80,BG,LINE,0)
@@ -367,10 +546,11 @@ func hud():
 	btn("玩法",1120,18,85,44,["pop","help"])
 	btn("静音" if not mute else "开声",1215,18,85,44,["mute"])
 	btn("菜单",1310,18,100,44,["pop","pause"])
+	formation_strip()
 	for i in 15:
-		var x=268+i*35
+		var x=54+i*31
 		var col=GREEN if i+1<s.wave else (GOLD if s.wave==i+1 else LINE)
-		if i<14:draw_line(Vector2(x,111),Vector2(x+35,111),LINE,3)
+		if i<14:draw_line(Vector2(x,111),Vector2(x+31,111),LINE,3)
 		draw_circle(Vector2(x,111),10 if (i+1)%5==0 else 6,col)
 		if (i+1)%5==0:mid(str(i+1),x-12,103,24,12,INK if i<s.wave else WHITE)
 	box(24,153,1004,63,Color("101c2cf2"),LINE)
@@ -386,32 +566,24 @@ func hud():
 	paragraph(info.wave.hint,x+10,159,998-x,16,WHITE,2)
 
 func board():
-	box(24,229,1004,434,Color("172634"),LINE,10)
+	draw_texture_rect_region(keep,Rect2(24,229,1004,434),Rect2(0,78,1902,648))
+	draw_rect(Rect2(24,229,1004,434),Color("09122524"))
+	architecture()
 	for row in 4:
 		for i in 13:
 			var p=world(1+i,.5+row)
 			var active=b.is_empty() and i<6
-			var col=Color("30485a") if active else Color("263845")
-			if (row+i)%2==0:col=col.lightened(.04)
-			var rect=Rect2(p.x-35,p.y-77,70,98)
+			var col=Color("315b7959")
+			if not active:continue
+			var rect=Rect2(p.x-35,p.y-69,70,86)
 			if active:
 				var id=-1
 				for u in info.lineup:
 					if not u.sub and u.x==i and u.y==row:id=int(u.id)
-				if hot(rect.position.x,rect.position.y,70,98,["cell",i,row,id]):
+				if hot(rect.position.x,rect.position.y,70,86,["cell",i,row,id]):
 					col=col.lightened(.16)
 				if id>=0 and id==selected:col=Color("78613b")
-			box(rect.position.x,rect.position.y,72,98,col,Color("547283") if active else Color("334856"),4)
-			if (i+row*2)%3==0:draw_line(p+Vector2(-24,-55),p+Vector2(-9,-55),Color("233443"),2)
-	for i in 12:
-		box(34,237+35*i,57,33,Color("4c5c69"),LINE,3)
-		box(51 if i%2 else 65,237+35*i,2,32,LINE)
-		box(81,238+35*i,19,21,Color("798896"),INK,2)
-	for y in [292,488]:
-		box(45,y,34,61,Color("923d39"),GOLD,2)
-		mid("守",45,y+11,34,23,GOLD)
-		draw_circle(Vector2(62,y-8),21,Color(1,.67,.1,.15))
-		draw_circle(Vector2(62,y-8),6+sin(clock*9),GOLD)
+			box(rect.position.x,rect.position.y,70,86,col,Color("90c1db69"),4)
 	if b.is_empty():
 		for u in info.lineup:
 			var p=world(u.x+1,u.y+.5)
@@ -420,14 +592,14 @@ func board():
 				p=from_cells[u.id].lerp(p,phase)-Vector2(0,sin(phase*PI)*21)
 			if u.id==drag_id and pointer.distance_to(drag_origin)>8:p=pointer+Vector2(0,35)
 			if u.sub:p+=Vector2(19,4)
-			pawn(u,p,53 if u.sub else 85)
+			pawn(u,p,49 if u.sub else 71)
 			if not u.sub:
 				box(p.x-33,p.y+1,66,18,INK)
 				mid(u.name+" "+str(int(u.lv)),p.x-33,p.y,66,12,GOLD if u.id==selected else WHITE)
 		for f in info.facs:
 			if f.type==1:
 				var p=world(info.decoy.x,info.decoy.y)
-				art(34,p.x,p.y,84)
+				fort(1,p,85,f.lv)
 		if not info.facs.any(func(f):return f.type==1):
 			mid("敌 军 来 袭    < < ",625,367,360,20,DIM)
 			mid("拖动棋子，或点选蓝格移动与交换",607,411,400,16,DIM)
@@ -448,6 +620,13 @@ func board():
 			draw_arc(Vector2.ZERO,r*71,0,TAU,64,Color(c,.57),1.8,true)
 			if f.type=="warning" and k>0:draw_arc(Vector2.ZERO,r*71,-PI/2,-PI/2+TAU*k,64,GOLD,4,true)
 			draw_set_transform(Vector2.ZERO)
+		for f in motion.fallen:
+			var age=maxf(0,draw_time-f.at)
+			var id=sprite(f.actor)
+			if f.actor.get("kind")=="blue":id=35
+			if f.actor.get("kind")=="eliteArmor":id=36
+			if f.actor.get("kind")=="eliteShooter":id=37
+			frame(id,4,int(age*12),f.pos,motion.height(f.actor),f.dir,clampf(1.0-(age-.53)*5,0,1))
 		for t in motion.order:pawn(t.actor,t.pos,motion.height(t.actor))
 		var floaters=[]
 		for f in b.effects:
@@ -455,6 +634,14 @@ func board():
 			var age=draw_time-f.at
 			var c=Color(f.get("color","#ffcd83"))
 			match f.type:
+				"burst":
+					if f.get("label") and age<.52:
+						for ray in 9:
+							var radius=20+47*sqrt(age)
+							var direction=Vector2.from_angle(ray*TAU/9+age)
+							draw_line(p+direction*radius,p+direction*(radius+12),Color(c,1-age),3,true)
+						box(p.x-57,p.y-88-age*65,114,27,INK,c)
+						mid(f.label,p.x-57,p.y-86-age*65,114,16,c)
 				"hit":
 					if age<.2:
 						p=motion.position_of(f.get("source"),world(f.x,f.y))-Vector2(0,36)
@@ -490,34 +677,17 @@ func pawn(u,p,h):
 	var id=sprite(u)
 	var fighting=not b.is_empty()
 	var t=motion.tracks.get(u.id,{}) if fighting else {}
-	var facing=t.get("dir",1)
-	var walk=t.get("walk",0.0)
-	var phase=t.get("pace",0.0)
 	var time=draw_time if fighting else clock
-	var lift=abs(sin(phase))*walk*4.6
-	var swing=clampf((time-t.get("swing",-2.0))/.28,0,1)
 	var hurt=clampf((time-t.get("hurt",-2.0))/.18,0,1)
-	var punch=sin(sqrt(swing)*PI)
 	var recoil=sin(hurt*PI)
-	var angle=.036*t.get("tilt",0)+walk*.047*cos(phase)+facing*(.115*punch-.07*recoil)
 	if u.get("frost",false):col=BLUE
-	if id in [24,26,34]:
-		angle=0.0
-		lift=walk*abs(sin(phase))*.85
 	var shadow=clampf(h*.36,17,35)
 	draw_set_transform(p,0,Vector2(1,.29))
 	draw_circle(Vector2.ZERO,shadow,Color("070e19bc"))
 	draw_arc(Vector2.ZERO,shadow,-.1,PI+.1,26,col,3)
-	var dx=facing*(punch*6-recoil*3)
-	var breathing=sin(time*2.6+float(hash(u.id)%42))*.009
-	draw_set_transform(p+Vector2(dx,-lift),angle,Vector2(1,1+breathing))
-	if id==28:
-		var region=Rect2(0 if u.kind=="red" else 252,0,252,365)
-		draw_texture_rect_region(tex[id],Rect2(-h*.35,-h,h*.7,h),region)
-	else:
-		var natural=-1 if id in [3,4,5,11,12,13,15,17,18,19,23,24,26,27,29] else 1
-		art(id,0,0,h,h*1.15,natural!=facing and id!=34)
 	draw_set_transform(Vector2.ZERO)
+	aura(u,p)
+	animate(u,t,p,h)
 	if fighting:
 		var w=70 if u.get("boss",false) else 46
 		bar(p.x-w*.5,p.y-h-7,w,u.hp/u.max,col)
@@ -690,11 +860,21 @@ func popup():
 	tip=""
 	box(0,0,1440,900,Color("070e18d9"),Color.TRANSPARENT,0)
 	box(240,120,960,660,BG,LINE,16)
-	var headings={"pause":"暂停","help":"守夜手册","confirm":"开始新征程","shop":"夜市","army":"军团与设施","fac":"选择城防设施","sac":"献祭 · 永久强化","bag":"随身道具","gamble":"免费重投一颗","engrave":"骰面刻印","item":"使用道具","report":"战报"}
+	var headings={"buildings":"城防建筑","gallery":"角色图鉴","pause":"暂停","help":"守夜手册","confirm":"开始新征程","shop":"夜市","army":"军团与设施","fac":"选择城防设施","sac":"献祭 · 永久强化","bag":"随身道具","gamble":"免费重投一颗","engrave":"骰面刻印","item":"使用道具","report":"战报"}
 	text(headings[modal],283,153,28,GOLD)
 	if modal!="report":btn("返回",1062,151,95,44,["pop",""])
 	draw_line(Vector2(282,215),Vector2(1158,215),LINE)
 	match modal:
+		"buildings":
+			for i in 6:
+				var x=280+298*(i%3)
+				var y=237+259*int(i/3)
+				var cfg=info.fac[str(i+1)]
+				var hover=hot(x,y,282,240,[],cfg.desc)
+				box(x,y,282,240,PLATE,FAC_COLORS[i+1] if hover else LINE)
+				fort(i+1,Vector2(x+141,y+174),166,1,1 if hover else .25)
+				mid(cfg.name,x,y+187,282,20,FAC_COLORS[i+1])
+		"gallery":gallery()
 		"help":
 			var lines=[
 				["01   掷骰","每波掷 5 颗骰子，点选或按 1–5 锁定，再重投其余骰子。右侧点选牌型立即结算。"],
@@ -718,7 +898,8 @@ func popup():
 			for i in info.facs.size():
 				var f=info.facs[i]
 				var cfg=info.fac[str(int(f.type))]
-				text(cfg.name+"  Lv.%d"%f.lv,285,280+i*44,18)
+				fort(f.type,Vector2(309,315+i*44),44,f.lv)
+				text(cfg.name+"  Lv.%d"%f.lv,341,280+i*44,16)
 				text(cfg.desc,505,280+i*44,16,DIM,630)
 			if info.facs.any(func(f):return f.type==1):
 				for j in 2:
@@ -749,7 +930,10 @@ func popup():
 				var k=int(s.facOffer.choices[i])
 				var cfg=info.fac.get(str(k),{"name":"换取 4 金","desc":"放弃本次设施"})
 				var y=247+97*i
-				btn(cfg.name,284,y,218,66,["chooseFacility",k,0],1 if k else 0)
+				if k:
+					fort(k,Vector2(322,y+69),78,1)
+					hot(280,y-7,84,79,["chooseFacility",k,0],cfg.desc)
+				btn(cfg.name,369,y,145,66,["chooseFacility",k,0],1 if k else 0)
 				paragraph(cfg.desc,527,y,460,16,DIM,3)
 				if info.facs.size()==2 and k:btn("替换二号",1012,y,130,63,["chooseFacility",k,1])
 		"bag","gamble","item","engrave":inventory()
@@ -881,6 +1065,11 @@ func capture(key):
 func verify():
 	saved=false
 	await capture("title")
+	modal="gallery"
+	await capture("gallery")
+	modal="buildings"
+	await capture("buildings")
+	modal=""
 	call_game(["new",454,"gambler","standard"])
 	await capture("start")
 	act(["roll"])
@@ -956,7 +1145,7 @@ func campaign():
 		call_game(["battle"])
 		if wave==10 and OS.get_cmdline_user_args().has("--film"):
 			filming=true
-			for frame in 300:
+			for frame in 480:
 				if frame%2==0:call_game(["step",1])
 				if b.is_empty():break
 				motion.advance(.025)

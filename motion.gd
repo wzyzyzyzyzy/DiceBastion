@@ -1,11 +1,13 @@
 extends RefCounted
 # Screen-space presentation only. Never feed offsets back into targeting.
 var tracks={}
+var fallen=[]
 var order=[]
 var last_time=0.0
 
 func reset():
 	tracks.clear()
+	fallen.clear()
 	order.clear()
 	last_time=0.0
 
@@ -16,7 +18,7 @@ func position_of(id,fallback):
 	return tracks[id].pos if tracks.has(id) else fallback
 
 func field(u):
-	return Vector2(71+71*u.x,clampf(264+100*u.y,233+height(u),642))
+	return Vector2(71+71*u.x,clampf(289+87*u.y,243+height(u),620))
 
 func snapshot(b):
 	var next={}
@@ -31,6 +33,11 @@ func snapshot(b):
 		t.raw=dest
 		t.goal=dest
 		next[u.id]=t
+	fallen=fallen.filter(func(f):return b.t-f.at<.73)
+	for key in tracks:
+		if not next.has(key) and tracks[key].actor.x>.15:
+			var t=tracks[key]
+			fallen.append({"at":b.t,"pos":t.pos,"actor":t.actor,"dir":t.dir})
 	tracks=next
 	order=tracks.values()
 	# Stable ordering and a bounded offset prevent piles without changing lanes.
@@ -50,7 +57,7 @@ func snapshot(b):
 				if c.actor.get("role",-1)!=0:c.goal+=push
 			a.goal=a.raw+(a.goal-a.raw).limit_length(49)
 			a.goal.x=clampf(a.goal.x,99,989)
-			a.goal.y=clampf(a.goal.y,234+height(a.actor),644)
+			a.goal.y=clampf(a.goal.y,243+height(a.actor),620)
 	for f in b.effects:
 		if f.at<=last_time:continue
 		if f.type in ["hit","heal"] and tracks.has(f.get("source")):

@@ -359,7 +359,7 @@ export function facilityReady(b,point=null,auto=false,slot=0){
 export function useFacility(s,b,point=null,slot=0){
  if(!facilityReady(b,point,false,slot))return false;
  let f=b.facilities[slot],enemies=living(b.enemies),r=radius(f);
- let target=point||bestArea(enemies,r).point;f.charge=0;event(b,FAC[f.type].name+" · 技能释放","good");
+ let target=point||bestArea(enemies,r).point;f.charge=0;f.firedAt=b.t;f.aimPoint=target?{x:target.x,y:target.y}:null;event(b,FAC[f.type].name+" · 技能释放","good");
  if(f.type===1){let d=b.units.find(u=>u.decoy&&!u.dead);f.until=b.t+(f.lv===2?6:5);d.shield=Math.min(d.max*.25,(d.shield||0)+d.max*.25);effect(b,"zone",d.x,d.y,{r:4,color:"#e9ba64",dur:f.lv===2?6:5})}
  if(f.type===2){f.until=b.t+(f.lv===2?8:6);effect(b,"zone",.5,2,{r:2,color:"#e9ba64",dur:2})}
  if(f.type===3){for(let e of enemies)if(distance(e,target)<=r)slow(e,"facility",.4,b.t+(f.lv===2?6:5));effect(b,"zone",target.x,target.y,{r,color:"#9bd4ef",dur:f.lv===2?6:5})}
@@ -430,7 +430,7 @@ export function step(s,b,dt=.05){
   if(u.role===5){
    let allies=living(b.units).filter(a=>a.id!==u.id&&!a.decoy&&distance(u,a)<=6),injured=allies.filter(a=>a.hp<a.max).sort((a,b)=>a.hp/a.max-b.hp/b.max);
    let t=injured.find(a=>a.id===u.attackTarget&&distance(u,a)<=u.range)||injured[0]||(u.lv>=3?allies.filter(a=>(a.shield||0)<a.max*.2).sort((a,b)=>(a.shield||0)/a.max-(b.shield||0)/b.max)[0]:null);
-   if(t){if(distance(u,t)>u.range){forget(u);move(u,t,dt,u.speed)}else if(ready(u,t,b.t,cd)){let extra=0;if(s.badges.includes("T05")&&t.role===1&&t.hp/t.max<.35&&!t.ironSaved){t.ironSaved=true;extra=t.max*.10;b.counters.ironward=(b.counters.ironward||0)+1;event(b,"铁壁誓约 · 紧急救治","good")}heal(b,t,u.atk+extra,u.lv>=3,u);if(u.lv===5){let ally=injured.find(a=>a!==t&&distance(a,t)<=2);heal(b,ally,u.atk*.7,true,u)}}}
+   if(t){if(distance(u,t)>u.range){forget(u);move(u,t,dt,u.speed)}else if(ready(u,t,b.t,cd)){let extra=0;if(s.badges.includes("T05")&&t.role===1&&t.hp/t.max<.35&&!t.ironSaved){t.ironSaved=true;extra=t.max*.10;effect(b,"burst",t.x,t.y,{label:"铁壁救援",r:1,color:"#85ffbb",dur:.6});b.counters.ironward=(b.counters.ironward||0)+1;event(b,"铁壁誓约 · 紧急救治","good")}heal(b,t,u.atk+extra,u.lv>=3,u);if(u.lv===5){let ally=injured.find(a=>a!==t&&distance(a,t)<=2);heal(b,ally,u.atk*.7,true,u)}}}
    else{let enemy=nearest(u,enemies.filter(e=>distance(u,e)<=u.range));if(enemy){if(ready(u,enemy,b.t,cd))hit(s,b,enemy,u.atk*.25,u)}else{forget(u);let front=nearest(u,units.filter(a=>!a.dead&&!a.decoy&&[1,6,8].includes(a.role)));if(front&&distance(u,front)>2.2)move(u,front,dt,u.speed*.8)}}continue
   }
   let t=pickEnemy(u,enemies,b,s);if(!t)continue;
@@ -438,7 +438,7 @@ export function step(s,b,dt=.05){
   if(distance(u,t)>u.range){forget(u);if(b.t>2.0||[1,6,8].includes(u.role)||t.x<=u.x+u.range+2||t.x<u.x)move(u,t,dt,u.speed);continue}
   if(!ready(u,t,b.t,cd))continue;
   u.strikes++;
-  let raw=u.atk,straight=u.role===7&&s.badges.includes("T06")&&units.some(a=>a.role===8&&!a.dead&&distance(a,t)<=2.5);if(straight)raw*=1.10;if(u.role===2&&!t.boss&&t.hp/t.max<=.3)raw*=1.20;if(u.role===2&&t.kind==="bomb")raw*=1.30;
+  let raw=u.atk,straight=u.role===7&&s.badges.includes("T06")&&units.some(a=>a.role===8&&!a.dead&&distance(a,t)<=2.5);if(straight){effect(b,"burst",u.x,u.y,{label:"顺子共鸣",color:"#f9cc74",r:1,dur:.5});raw*=1.10};if(u.role===2&&!t.boss&&t.hp/t.max<=.3)raw*=1.20;if(u.role===2&&t.kind==="bomb")raw*=1.30;
   if(u.role===6){if(["shooter","eliteShooter","mother","blue"].includes(t.kind))raw*=1.25;else if(t.boss){
     const flank=t.attackTarget!=null&&t.attackTarget!==u.id&&units.some(a=>a.id===t.attackTarget&&!a.dead);
     raw*=flank?1.2:.75;
@@ -448,12 +448,12 @@ export function step(s,b,dt=.05){
 
   if(u.role===1&&u.strikes%3===0&&units.some(a=>a.role===5&&!a.dead)){
     const nearby=enemies.filter(a=>a!==t&&!a.dead&&!a.boss&&distance(a,u)<=1.45).sort((a,c)=>distance(a,u)-distance(c,u)).slice(0,2);
-    if(nearby.length)effect(b,"burst",u.x,u.y,{r:1.45,color:"#71cdd2",dur:.34});
+    if(nearby.length)effect(b,"burst",u.x,u.y,{label:"盾震",r:1.45,color:"#71cdd2",dur:.34});
     for(const e of nearby)hit(s,b,e,raw*.8,u)
   }
   hit(s,b,t,raw,u);
   if(u.role===3){slow(t,"ice",t.kind==="bomb"?.45:.30,b.t+1.5);t.iceExposedUntil=b.t+(s.badges.includes("T04")?3:2.5);if(u.lv>=3&&!t.boss&&t.freezeResist<=b.t&&rng(s)<.25){const dur=t.elite?.4:.8;t.freezeUntil=b.t+dur;t.freezeResist=b.t+dur+2;t.exposedFreeze=u.lv===5}if(u.lv===5)for(let e of enemies)if(e!==t&&distance(e,t)<=.65)hit(s,b,e,raw*.5,u)}
-  if(u.role===4&&t.iceExposedUntil>b.t){shatter(b,t);if(!(b.frostSpreadAt>b.t)){let near=nearest(t,enemies.filter(e=>e!==t&&!e.dead&&!e.boss&&e.kind!=="bomb"&&distance(e,t)<=1.25));if(near){shatter(b,near);hit(s,b,near,raw*.85,u);b.frostSpreadAt=b.t+3}}if(!(b.frostCoverAt>b.t)){let front=nearest(t,living(b.units).filter(a=>[1,8].includes(a.role)&&distance(a,t)<=2.25));if(front&&(front.shield||0)<front.max*.25){let grant=Math.min(front.max*(s.badges.includes("T04")?.15:.10),front.max*.25-(front.shield||0));front.shield=(front.shield||0)+grant;b.frostCoverAt=b.t+3;b.counters.frostCover=(b.counters.frostCover||0)+grant;effect(b,"heal",front.x,front.y,{text:"冻裂护盾"})}}}
+  if(u.role===4&&t.iceExposedUntil>b.t){shatter(b,t);if(!(b.frostSpreadAt>b.t)){let near=nearest(t,enemies.filter(e=>e!==t&&!e.dead&&!e.boss&&e.kind!=="bomb"&&distance(e,t)<=1.25));if(near){effect(b,"burst",near.x,near.y,{label:"霜火扩散",color:"#8be4ff",dur:.55,r:1.1});shatter(b,near);hit(s,b,near,raw*.85,u);b.frostSpreadAt=b.t+3}}if(!(b.frostCoverAt>b.t)){let front=nearest(t,living(b.units).filter(a=>[1,8].includes(a.role)&&distance(a,t)<=2.25));if(front&&(front.shield||0)<front.max*.25){let grant=Math.min(front.max*(s.badges.includes("T04")?.15:.10),front.max*.25-(front.shield||0));front.shield=(front.shield||0)+grant;b.frostCoverAt=b.t+3;b.counters.frostCover=(b.counters.frostCover||0)+grant;effect(b,"heal",front.x,front.y,{text:"冻裂护盾"})}}}
   if(u.role===4&&s.badges.includes("T04")&&t.iceExposedUntil>b.t&&!(b.frostfireAt>b.t)){b.frostfireAt=b.t+3;b.counters.frostfire=(b.counters.frostfire||0)+1;for(let e of [t,...enemies.filter(e=>e!==t&&!e.dead&&distance(e,t)<=1.1).sort((a,b)=>distance(a,t)-distance(b,t)).slice(0,2)]){hit(s,b,e,raw*.70,u);shatter(b,e)}effect(b,"burst",t.x,t.y,{r:1.1,color:"#a3d8e6",dur:.45});event(b,"霜火共鸣 · 连携炮击","good")}
   if(u.role===4){for(let e of enemies.filter(e=>e!==t&&!e.dead&&distance(e,t)<=.8).sort((a,b)=>distance(a,t)-distance(b,t)).slice(0,3))hit(s,b,e,raw*.50,u);if(u.lv===5)t.armorUntil=b.t+4;effect(b,"burst",t.x,t.y,{r:.8,color:"#edb463",dur:.35})}
   if(u.role===2&&u.lv>=3&&u.strikes%3===0){let rest=enemies.filter(e=>e!==t&&distance(t,e)<=1.4).slice(0,u.lv===5?2:1);for(let e of rest)hit(s,b,e,raw*(u.lv===5?.6:.5),u)}
