@@ -95,13 +95,20 @@ func snapshot(b):
 			a.goal.y=clampf(a.goal.y,243+height(a.actor),620)
 	for f in b.effects:
 		if f.at<=last_time:continue
-		if f.type in ["hit","heal"] and tracks.has(f.get("source")):
+		if f.type in ["hit","heal","launch"] and tracks.has(f.get("source")):
 			var t=tracks[f.source]
 			if f.at-t.swing>.16:
 				t.swing=f.at
 				t.contact=t.actor.get("aim",f.get("target"))
 				t.strike=position_of(t.contact,t.pos+Vector2(t.dir,0))-t.pos
 				if abs(t.strike.x)>15:t.dir=sign(t.strike.x)
+		if f.type=="impact":
+			var center=position_of(f.get("target"),Vector2(71+71*f.x,289+87*f.y))
+			for victim in f.ids:
+				if not tracks.has(victim):continue
+				var struck=tracks[victim]
+				struck.shock=f.at
+				struck.push=center.direction_to(struck.pos) if center.distance_to(struck.pos)>8 else Vector2(.95,-.31)
 		if f.type=="damage" and tracks.has(f.get("target")):tracks[f.target].hurt=f.at
 	last_time=b.t
 

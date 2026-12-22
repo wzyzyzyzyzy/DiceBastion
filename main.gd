@@ -24,6 +24,16 @@ var title=true
 var saved=false
 var cmd=1
 var hard=0
+var total=15
+const ROUTES=[5,10,15,20,25,30]
+const FINALES=["破城锤将","焚城双子","终焉骰神","双锤围城","双子复燃","双王终夜"]
+const SHELLS=["he","ap","frost"]
+var lesson=false
+var boom=AudioStreamPlayer.new()
+var blast_sound=AudioStreamWAV.new()
+var last_blast=-1.0
+var blast_points={}
+var fire_points={}
 const ORDERS=["normal","guard","rush"]
 const ORDER_NAMES=["均衡","固守","强攻"]
 const ORDER_HINTS=["全程保持基础属性","前 10 秒守军受到敌人伤害 −25%，输出 −10%","前 10 秒守军输出 +25%，受到敌人伤害 +20%"]
@@ -113,6 +123,8 @@ func animate(u,t,p,h):
 	elif b.is_empty() and moved_at+.24>clock and from_cells.has(u.id) and from_cells[u.id]!=world(u.x+1,u.y+.5):
 		row=1
 		n=int((clock-moved_at)*66)%16
+	if row==2 and u.get("role")==4 and n>=8:
+		p.x-=dir*[3,6,7,5,3,2,1,0][n-8]
 	if row==2 and u.get("melee",false):
 		var strike:Vector2=t.get("strike",Vector2(dir,0))
 		if swing>=recover and motion.tracks.has(u.get("aim")):strike=motion.tracks[u.aim].pos-p
@@ -174,7 +186,7 @@ func aura(u,p):
 func formation_strip():
 	var n=forms.size()
 	if not n:return
-	var compact=info.get("omen","")!="" and n>3
+	var compact=n>=6 or (info.get("omen","")!="" and n>3)
 	var step=47 if compact else 83
 	var x=1009-n*step
 	for i in n:
@@ -258,12 +270,14 @@ func _ready():
 		poly.append(Vector2(1470,900))
 		hills.append(poly)
 	add_child(player)
+	prepare_blast()
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--verify="):
 			snap=arg.trim_prefix("--verify=")
 			test=true
 	rules.start(test)
 	call_game(["init"])
+	if saved:total=int(s.total)
 	if test:verify.call_deferred()
 
 func _exit_tree():
@@ -303,7 +317,11 @@ func call_game(a):
 			draw_time=0.0
 			motion.reset()
 			last_fx=-1.0
+			last_blast=-1.0
+			blast_points.clear()
+			fire_points.clear()
 		motion.snapshot(d)
+		record_fire(d)
 		if not b.is_empty() and d.kills>b.kills:tone(195,0.13)
 		elif clock-last_note>.17:
 			for fx in d.effects:
@@ -333,21 +351,25 @@ func call_game(a):
 	saved=d.get("saved",true)
 	page=0
 	if a[0] in ["expand","sacrifice"]:marked=[]
-	if a[0] in ["new","nextWave","hand","deployReserve","drillReserve","sacrificeReserve","sacrifice","move"]:
+	if a[0] in ["learn","new","nextWave","hand","deployReserve","drillReserve","sacrificeReserve","sacrifice","move"]:
 		selected=-1
 		marked=[]
 	if a[0] in ["roll","gamble"]:shake=clock+0.32
 	if a[0] in ["buy","sellItem","useItem","gamble","train","sacrifice","buySupply","placeDecoy","chooseFacility","sacrificeReserve"]:
 		say("已完成  ·  "+str(int(s.gold))+" 金币")
 		modal="shop" if a[0] in ["buy","buySupply"] else ""
+	if a[0]=="forge":say("已锻造  ·  "+info.forge[a[1]].name)
 	if a[0]=="setSoul":
 		modal=""
 		say("已启用  ·  "+info.souls[info.ritual.soul].name)
 	if a[0] in ["sacrifice","sacrificeReserve"]:
 		say("献祭完成  ·  军团精华 %d 点"%info.ritual.points)
 		if info.ritual.rank>old_rank:modal="souls"
-	if a[0]=="nextWave":modal=""
+	if a[0]=="nextWave":
+		modal=""
+		if s.wave in [16.0,21.0,26.0]:say("远征工坊新增军备  ·  可在战前锻造")
 	if a[0]=="new":
+		speed=1
 		title=false
 		modal=""
 		paused=false
@@ -367,8 +389,91 @@ func _process(delta):
 			draw_time=b.t+minf(.05,elapsed)
 	queue_redraw()
 
+# A sandbox backed by the normal rules engine. Only the highlighted action advances the lesson.
+func objective():
+	if s.phase=="end":return 8
+	if not b.is_empty():return 7
+	if s.reserve:return 5
+	if s.phase=="form":return 6
+	if not s.rolled:return 0
+	if s.rerolls<2:return 4
+	if not s.dice[0].locked:return 1
+	if not s.dice[1].locked:return 2
+	return 3
+
+func training_overlay():
+	tip=""
+	var n=objective()
+	if n==8:
+		shots.clear()
+		box(0,0,1440,900,Color("07111ed9"))
+		box(300,154,840,582,BG,LINE,18)
+		art(12,720,365,165)
+		mid("演练完成" if s.result.won else "演练结束",328,391,784,36,GOLD)
+		var stats=s.result.counters
+		mid("炮击 %d 发    ·    最佳单发命中 %d 人    ·    守住城防 %d / 20"%[stats.get("fired",0),stats.get("bestBlast",0),s.base],330,468,780,21)
+		paragraph("正式战役中，每波结算一种牌型。满员后可替换老兵、操练或献祭。遇到首领时，试试切换穿甲弹，暂停后点敌人集火。",390,531,665,19,DIM,3)
+		btn("再练一次",414,633,243,59,["learn"])
+		btn("返回主菜单",675,633,348,59,["lesson_exit"],1)
+		return
+	var prompts=[
+		"点击投掷骰子。每波投 5 颗，点数代表职业，4 点是炮手。",
+		"点第一颗 4 点锁定。重投时，锁定的骰子会保留。",
+		"再点第二颗 4 点，保住这对炮手骰。",
+		"点击重投。我们只重投另外三颗，争取第三颗 4 点。",
+		"右侧选择「三条」招募精英炮手。每波只能结算一种牌型。",
+		"点击「编入守军」。新兵先进入预备队，上阵后才能作战。",
+		"盾卫在前，炮手在后。可切换弹药、查看射程，再点击迎战。",
+		"点击敌人集火。虚线圈是落点，金色短线标记命中。空格可暂停。"]
+	# Dim the unneeded controls without covering the step target.
+	if n<7:
+		if n<4 or n==6:draw_rect(Rect2(1046,99,370,777),Color("060e1b9c"))
+		else:draw_rect(Rect2(24,680,1004,196),Color("060e1b9c"))
+	draw_rect(Rect2(1113,9,310,62),Color("060e1bc4"))
+	var keep=[]
+	for shot in shots:
+		var a=shot[1]
+		if a.is_empty():continue
+		var ok=false
+		match n:
+			0,3:ok=a[0]=="roll"
+			1,2:ok=a[0]=="lock" and a[1]==n-1
+			4:ok=a[0]=="hand" and a[1]==info.options[0].i
+			5:ok=a[0]=="deployReserve"
+			6:ok=a[0] in ["battle","setAmmo"]
+			7:ok=a[0] in ["pause","speed","focus"]
+		if ok:
+			keep.append(shot)
+			if n<7 and a[0]!="setAmmo":draw_rect(shot[0].grow(5),Color(GOLD,.8+.2*sin(6*clock)),false,3,true)
+	shots=keep
+	box(24,151,1004,67,Color("123347"),BLUE,9)
+	mid("实训   %d / 8"%(n+1),31,170,129,18,GOLD)
+	text(prompts[n],170,170,17,WHITE,707)
+	btn("退出教学",893,162,122,44,["lesson_exit"],0,"不影响战役存档",16)
+
+func training_input(e):
+	if e is InputEventKey and e.pressed and not e.echo:
+		if e.keycode==KEY_ESCAPE:act(["lesson_exit"])
+		elif e.keycode==KEY_SPACE:
+			match objective():
+				0,3:act(["roll"])
+				6:act(["battle"])
+				7:act(["pause"])
+		elif objective() in [1,2] and e.keycode==KEY_1+objective()-1:act(["lock",objective()-1])
+		elif e.keycode==KEY_F11:get_window().mode=Window.MODE_WINDOWED if get_window().mode==Window.MODE_FULLSCREEN else Window.MODE_FULLSCREEN
+		shots.clear()
+	if e is InputEventMouseButton and e.pressed and e.button_index==1:
+		for entry in shots:
+			if entry[0].has_point(e.position):
+				act(entry[1])
+				shots.clear()
+				return
+
 func _input(e):
 	if rules.error!="":return
+	if lesson:
+		training_input(e)
+		return
 	if e is InputEventKey and e.pressed and not e.echo:
 		if not title and modal=="" and b.is_empty() and s.phase=="roll" and s.rolled and e.keycode>=KEY_1 and e.keycode<=KEY_5:
 			act(["lock",e.keycode-KEY_1])
@@ -384,7 +489,7 @@ func _input(e):
 			if not b.is_empty():paused=not paused
 			elif s.phase=="roll":call_game(["roll"])
 			elif s.phase=="form" and not s.reserve and not s.facOffer:call_game(["battle"])
-			elif s.phase=="result":call_game(["nextWave"])
+			elif s.phase=="result" and not (s.wave>=15 and int(s.wave)%5==0):call_game(["nextWave"])
 	if e is InputEventMouseButton and not e.pressed and e.button_index==1 and drag_id>=0:
 		var id=drag_id
 		drag_id=-1
@@ -420,12 +525,34 @@ func act(a):
 			guide_start=clock
 		"still":guide_frame=-1 if guide_frame==a[1] else a[1]
 		"cmd":cmd=a[1]
-		"hard":hard=(hard+1)%3
+		"hard":hard=a[1]
+		"length":total=a[1]
+		"learn":
+			title=false
+			modal=""
+			lesson=true
+			paused=false
+			speed=1
+			selected=-1
+			marked=[]
+			shake=0
+			call_game(["learn"])
+		"lesson_exit":
+			lesson=false
+			title=true
+			paused=false
+			speed=1
+			modal=""
+			b={}
+			selected=-1
+			marked=[]
+			motion.reset()
+			call_game(["init"])
 		"continue":title=false
 		"begin":
 			if saved and s.phase!="end":modal="confirm"
 			else:act(["fresh"])
-		"fresh":call_game(["new",0,CMD[cmd],["standard","veteran","night"][hard]])
+		"fresh":call_game(["new",0,CMD[cmd],["standard","veteran","night"][hard],total])
 		"home":
 			modal=""
 			title=true
@@ -512,7 +639,7 @@ func scenery():
 	for i in 90:
 		draw_rect(Rect2(0,i*10,1440,10),Color("0a152a").lerp(Color("466479"),min(i/46.0,1.0)))
 	for pt in stars:draw_circle(pt,1+sin(pt.x+clock)*.5,Color("adcbdc"))
-	var moon=Vector2(1024,143) if title else Vector2(-200,-200)
+	var moon=Vector2(1084,78) if title else Vector2(-200,-200)
 	for j in range(13,0,-1):draw_circle(moon,35+j*6,Color(1,.84,.55,.017))
 	draw_circle(moon,35,Color("ffe7b8"))
 	draw_circle(moon+Vector2(-11,-7),30,Color("1f344b"))
@@ -537,9 +664,16 @@ func scenery():
 		for j in 3:box(cx-18+j*15,cy+14,5,14,GOLD)
 
 func menu():
-	mid("D I C E    /    B A S T I O N",0,44,1440,18,GOLD)
-	mid("骰 堡 守 夜",0,80,1440,69)
-	mid("十五波围城    ·    选择你的指挥官",0,182,1440,22,WHITE)
+	mid("D I C E    /    B A S T I O N     ·     1.5",0,21,1440,16,GOLD)
+	mid("骰 堡 守 夜",0,46,1440,56)
+	box(110,138,1220,89,Color("101d30ef"),LINE,12)
+	text("战役波数",135,165,21,GOLD)
+	for i in ROUTES.size():
+		var n=ROUTES[i]
+		btn("%d 波"%n,254+i*118,156,107,53,["length",n],1 if n==total else 0,"每五波迎战首领。最终战 · "+FINALES[i],20)
+	var stage=int(total/5)
+	text("终战  ·  "+FINALES[stage-1],990,149,20,WHITE)
+	text("共 %d 场首领战"%stage+("    /    含远征奖励" if total>15 else "    /    经典守城"),990,182,16,DIM)
 	for i in 5:
 		var x=110+i*248
 		var c=info.cmd[CMD[i]]
@@ -551,18 +685,21 @@ func menu():
 		mid(c.name,x,497,228,24,GOLD if cmd==i else WHITE)
 		paragraph(c.desc,x+20,543,188,17,DIM,4)
 		if cmd==i:box(x+70,650,88,4,GOLD)
-	btn(["征战","险境","永夜"][hard],325,715,140,62,["hard"],0,"点击切换。险境第 4 波起敌人生命 +15%、伤害 +12%。永夜额外轮换疾行、铁甲、狂怒。",21)
-	btn("开始守夜",483,715,264,62,["begin"],1,"",23)
-	btn("继续  ·  第 %d 波"%s.wave if saved and s.phase!="end" else "暂无存档",765,715,220,62,["continue"] if saved and s.phase!="end" else [],0)
-	btn("玩法",1003,715,112,62,["pop","help"])
-	btn("角色图鉴    /    37",495,802,216,44,["pop","gallery"])
-	btn("城防建筑    /    6",729,802,216,44,["pop","buildings"])
-	mid("布阵自动保存     /     F11 全屏     /     守夜  1.4",0,860,1440,14,DIM)
+	text("难度",116,706,19,DIM)
+	for i in 3:
+		btn(["征战","险境","永夜"][i],178+i*112,690,102,64,["hard",i],2 if hard==i else 0,["基础难度，适合熟悉阵容。","第 4 波起敌人生命 +15%、伤害 +12%。","险境基础上轮换疾行、铁甲与狂怒。"][i],19)
+	btn("开始守夜   ·   %d 波"%total,535,686,311,72,["begin"],1,"",23)
+	btn("继续   %d / %d 波"%[s.wave,s.total] if saved and s.phase!="end" else "暂无存档",865,690,213,64,["continue"] if saved and s.phase!="end" else [],0)
+	btn("新手实战教学",1096,690,234,64,["learn"],2,"约 1 分钟，练习锁骰、招募与炮击。不会覆盖存档。",20)
+	btn("守夜手册",385,794,180,46,["pop","help"])
+	btn("角色图鉴    /    37",580,794,224,46,["pop","gallery"])
+	btn("城防建筑    /    6",819,794,208,46,["pop","buildings"])
+	mid("布阵自动保存     /     F11 全屏     /     新手教学可随时退出",0,859,1440,14,DIM)
 
 func hud():
 	box(0,0,1440,80,BG,LINE,0)
 	text("骰堡守夜",30,16,31,GOLD)
-	text("第 %02d / 15 波"%s.wave,217,24,21)
+	text("训练场" if lesson else "第 %02d / %02d 波"%[s.wave,s.total],217,24,21)
 	text(info.wave.name,385,24,21,BLUE)
 	var hp=s.base if b.is_empty() else b.base
 	text("城防  %d / 20"%hp,620,17,18)
@@ -576,12 +713,16 @@ func hud():
 	if info.get("omen","")!="":
 		var omen={"疾行":"移速 +25%","铁甲":"前12秒减伤20%","狂怒":"10秒后增伤30%"}
 		text("永夜 · "+info.omen+"  "+omen[info.omen],516,99,16,RED)
-	for i in 15:
-		var x=54+i*31
+	var step=430.0/(s.total-1)
+	for i in int(s.total):
+		var x=54+i*step
 		var col=GREEN if i+1<s.wave else (GOLD if s.wave==i+1 else LINE)
-		if i<14:draw_line(Vector2(x,111),Vector2(x+31,111),LINE,3)
-		draw_circle(Vector2(x,111),10 if (i+1)%5==0 else 6,col)
-		if (i+1)%5==0:mid(str(i+1),x-12,103,24,12,INK if i<s.wave else WHITE)
+		var boss=(i+1)%5==0
+		if i<s.total-1:draw_line(Vector2(x,111),Vector2(x+step,111),LINE,3)
+		draw_circle(Vector2(x,111),10 if boss else minf(6,step*.26),col)
+		if boss:mid(str(i+1),x-12,103,24,12,INK if i<s.wave else WHITE)
+		if i+1==s.wave:draw_arc(Vector2(x,111),12,0,TAU,24,GOLD,1.4,true)
+		hot(x-step*.5,95,step,33,[],"第 %d 波   "%(i+1)+info.route[i][0]+"\n"+info.route[i][1])
 	box(24,153,1004,63,Color("101c2cf2"),LINE)
 	text("敌情",45,171,19,RED)
 	var x=113
@@ -593,6 +734,160 @@ func hud():
 		hot(x,155,87,59,[],info.enemy[k].name+"  ·  "+info.enemy[k].tip)
 		x+=89
 	paragraph(info.wave.hint,x+10,159,998-x,16,WHITE,2)
+
+func prepare_blast():
+	add_child(boom)
+	var rng=RandomNumberGenerator.new()
+	rng.seed=145
+	blast_sound.format=AudioStreamWAV.FORMAT_16_BITS
+	blast_sound.mix_rate=22050
+	var pcm=PackedByteArray()
+	pcm.resize(22050)
+	var rumble=0.0
+	for i in 11025:
+		var t=i/22050.0
+		var noise=rng.randf_range(-1,1)
+		rumble=lerpf(rumble,noise,.18)
+		var thump=sin(TAU*(47*t+2*(1-exp(-36*t))))
+		var value=thump*exp(-12*t)+rumble*1.7*exp(-8*t)+noise*.55*exp(-66*t)
+		pcm.encode_s16(i*2,int(8900*value*minf(1,t*600)))
+	blast_sound.data=pcm
+	boom.stream=blast_sound
+
+func record_fire(d):
+	for q in d.shells:
+		var key=Vector2(q.source,q.at)
+		if not fire_points.has(key):
+			var src=motion.position_of(q.source,world(q.x,q.y))
+			var dir=signf(motion.position_of(q.target,world(q.tx,q.ty)).x-src.x)
+			fire_points[key]=src+Vector2(dir*31,-46)
+	for f in d.effects:
+		if f.type!="impact":continue
+		var key=Vector2(f.source,f.at)
+		if blast_points.has(key):continue
+		blast_points[key]=motion.position_of(f.get("target"),world(f.x,f.y))
+		if not test and not mute and d.t-last_blast>.08:
+			boom.pitch_scale=1.18 if f.key=="frost" else (.89 if f.key=="he" else 1.04)
+			boom.play()
+			last_blast=d.t
+
+# Warped to the combat grid: 71 px per column and 87 px per row.
+func ground_ring(p,r,c,fill=0.0,dash=false):
+	var path=PackedVector2Array()
+	for j in 65:
+		var v=p+Vector2.from_angle(TAU*j/64.0)*Vector2(71,87)*r
+		path.append(v)
+	if fill>0:
+		var shape=Geometry2D.intersect_polygons(path,PackedVector2Array([Vector2(26,230),Vector2(1026,230),Vector2(1026,661),Vector2(26,661)]))
+		if shape.size() and shape[0].size()>=3:draw_colored_polygon(shape[0],Color(c,fill))
+	for j in 64:
+		if dash and j%2:continue
+		if not Rect2(26,230,1000,431).has_point(path[j]) or not Rect2(26,230,1000,431).has_point(path[j+1]):continue
+		draw_line(path[j],path[j+1],c,2,true)
+
+func arc_point(a,z,rise,k):
+	return a.lerp(z,k)-Vector2(0,4*rise*k*(1-k))
+
+func shells(foreground):
+	for q in b.shells:
+		var k=clampf((draw_time-q.at)/q.dur,0,1)
+		var a=fire_points.get(Vector2(q.source,q.at),world(q.x,q.y)-Vector2(0,46))
+		var z=motion.position_of(q.target,world(q.tx,q.ty))
+		var color=Color(q.color)
+		if not foreground:
+			ground_ring(z,q.r,Color(color,.34+k*.48),.04+k*.05,true)
+			draw_arc(z,16,0,TAU*k,28,color,2,true)
+			continue
+		var rise=maxf(24,minf(58+.16*a.distance_to(z),minf(a.y,z.y)-216))
+		var head=arc_point(a,z,rise,k)
+		var tip=arc_point(a,z,rise,minf(1,k+.01))
+		var tangent=(tip-head).normalized()
+		var flash=maxf(0,1-k*4.5)
+		if flash>0:
+			for j in 7:
+				var spark=a+Vector2.from_angle(tangent.angle()+.31*(j-3))*(13+17*(1-flash))
+				draw_line(a,spark,Color(color,flash),3,true)
+			draw_circle(a,14*flash,Color(WHITE,flash*.9))
+		for j in range(11,0,-1):
+			var t=maxf(0,k-j*.019)
+			var p=arc_point(a,z,rise,t)
+			var alpha=1-j/12.0
+			draw_circle(p,3+4*alpha,Color(color,alpha*.72))
+			draw_circle(p,2+alpha,Color(WHITE,alpha*.9))
+		draw_circle(head,13,Color(color,.22))
+		draw_circle(head,7,INK)
+		draw_arc(head,6,tangent.angle()-1.85,tangent.angle()+1.85,16,color,2.5,true)
+		draw_circle(head-Vector2(1,2),2,WHITE)
+	for f in b.effects:
+		if f.type!="impact":continue
+		var k=clampf((draw_time-f.at)/f.dur,0,1)
+		var color=Color(f.color)
+		var p=blast_points.get(Vector2(f.source,f.at),world(f.x,f.y))
+		var cold=f.key=="frost"
+		var fade=1-k
+		if not foreground:
+			var ripple=1-pow(1-minf(1,k*1.9),3)
+			ground_ring(p,f.r*(.16+.84*ripple),Color(color,fade),.19*fade)
+			draw_set_transform(p,0,Vector2(1,.52))
+			draw_circle(Vector2.ZERO,36*f.r,Color(INK,fade*.65))
+			for j in 9:
+				var v=Vector2.from_angle(j*2.4+f.at)
+				draw_line(v*10,v*(17+j%4*9)*f.r,Color(color,fade*.75),2,true)
+			draw_set_transform(Vector2.ZERO)
+			continue
+		# A flash, a widening crown of fragments and a drifting smoke plume.
+		var hot=maxf(0,1-k*3.3)
+		var center=p-Vector2(0,14+12*k)
+		if hot>0:
+			draw_circle(center,42*f.r*hot,Color(color,.42*hot))
+			draw_circle(center,20*hot,Color(WHITE,.94*hot))
+		for j in 16:
+			var dir=Vector2.from_angle(j*2.4+f.at)
+			var length=(27+j%6*10)*f.r
+			var v=center+dir*Vector2(1,.68)*length*(1-pow(fade,3))
+			v.y-=k*(1-k)*(62+j%5*30)
+			if not Rect2(31,236,984,419).has_point(v):continue
+			if j%3==0 and not cold:
+				draw_circle(v,6+14*k,Color("8a7972",.31*fade))
+			var tail=v-dir*fade*12+Vector2(0,5-12*k)
+			draw_line(tail,v,Color(color,fade),2.8,true)
+			draw_circle(v,2.4*fade,Color(WHITE,fade))
+		for id in f.ids:
+			var hit=motion.position_of(id,p)
+			draw_set_transform(hit,0,Vector2(1,.46))
+			for j in 3:draw_arc(Vector2.ZERO,19+13*k,j*TAU/3+k,j*TAU/3+k+1.4,12,Color(color,fade),3,true)
+			draw_set_transform(Vector2.ZERO)
+		if f.ids.size()>=2 and k<.76:
+			var x=clampf(p.x-48,28,921)
+			var y=maxf(233,p.y-123-k*34)
+			box(x,y,96,25,Color("0c1523df"),Color(color,.7))
+			mid("命中  × %d"%f.ids.size(),x,y+1,96,16,color)
+
+func range_preview():
+	var viewed=null
+	for u in info.lineup:
+		if u.sub:continue
+		if u.id==selected or u.id==drag_id:viewed=u
+		if selected<0 and drag_id<0 and (world(u.x+1,u.y+.5)-Vector2(0,27)).distance_to(pointer)<36:
+			viewed=u
+			break
+	if viewed==null and lesson and not s.reserve:
+		for u in info.lineup:
+			if u.role==4:viewed=u
+	if viewed==null:return
+	var pos=world(viewed.x+1,viewed.y+.5)
+	if drag_id==viewed.id:
+		for region in shots:
+			if region[0].has_point(pointer) and region[1].size() and region[1][0]=="cell":
+				pos=world(region[1][1]+1,region[1][2]+.5)
+	ground_ring(pos,viewed.range,Color(BLUE,.9),.115)
+	var label=viewed.name+"   ·   射程 %s 格"%fmt(viewed.range)
+	if viewed.role==4:
+		var radius=info.ammo[s.ammo].radius
+		ground_ring(pos+Vector2(71*viewed.range,0),radius,Color(info.ammo[s.ammo].color),.095,true)
+		label+="   ·   爆炸半径 %s 格"%fmt(radius)
+	box(37,239,401,34,Color("0c1523ec"))
+	mid(label,37,242,401,16,BLUE)
 
 func board():
 	draw_texture_rect_region(keep,Rect2(24,229,1004,434),Rect2(0,78,1902,648))
@@ -614,6 +909,7 @@ func board():
 				if id>=0 and id==selected:col=Color("78613b")
 			box(rect.position.x,rect.position.y,70,86,col,Color("90c1db69"),4)
 	if b.is_empty():
+		range_preview()
 		for u in info.lineup:
 			var p=world(u.x+1,u.y+.5)
 			if not test and clock-moved_at<.24 and from_cells.has(u.id) and from_cells[u.id]!=p:
@@ -629,9 +925,19 @@ func board():
 			if f.type==1:
 				var p=world(info.decoy.x,info.decoy.y)
 				fort(1,p,85,f.lv)
-		if not info.facs.any(func(f):return f.type==1):
+		if info.lineup.any(func(u):return u.role==4):
+			var cfg=info.ammo[s.ammo]
+			var off=-192 if info.lineup.any(func(u):return u.role==4 and u.y>=2 and (selected==u.id or drag_id==u.id)) or (drag_id>=0 and pointer.y>438) else 0
+			box(655,489+off,354,156,Color("0d1b2bf3"),LINE,11)
+			text("炮手弹药",674,500+off,18,GOLD)
+			text("爆炸半径 %s 格"%fmt(cfg.radius),810,502+off,15,Color(cfg.color))
+			for j in 3:
+				var key=SHELLS[j]
+				btn(info.ammo[key].name,670+j*110,536+off,103,43,["setAmmo",key],2 if key==s.ammo else 0,info.ammo[key].desc,17)
+			paragraph(cfg.desc,673,589+off,321,15,WHITE,2)
+		elif not info.facs.any(func(f):return f.type==1):
 			mid("敌 军 来 袭    < < ",625,367,360,20,DIM)
-			mid("拖动棋子，或点选蓝格移动与交换",607,411,400,16,DIM)
+			mid("悬停查看射程，拖动蓝格棋子换位",607,411,400,16,DIM)
 	else:
 		for f in b.effects:
 			if f.type not in ["warning","zone","burst"]:continue
@@ -654,6 +960,7 @@ func board():
 			draw_arc(Vector2.ZERO,r*71,0,TAU,64,Color(c,.57),1.8,true)
 			if f.type=="warning" and k>0:draw_arc(Vector2.ZERO,r*71,-PI/2,-PI/2+TAU*k,64,GOLD,4,true)
 			draw_set_transform(Vector2.ZERO)
+		shells(false)
 		for f in motion.fallen:
 			var age=maxf(0,draw_time-f.at)
 			var id=sprite(f.actor)
@@ -662,6 +969,7 @@ func board():
 			if f.actor.get("kind")=="eliteShooter":id=37
 			frame(id,4,int(age*12),f.pos,motion.height(f.actor),f.dir,clampf(1.0-(age-.53)*5,0,1))
 		for t in motion.order:pawn(t.actor,t.pos,motion.height(t.actor))
+		shells(true)
 		var floaters=[]
 		var sums={}
 		for item in b.effects:
@@ -699,7 +1007,7 @@ func board():
 							draw_arc(p,39+11*sin(k*PI),start,start+1.12,15,Color(WHITE,1-k),2,true)
 						else:
 							var role=f.get("role")
-							var dot=p.lerp(end,k)-Vector2(0,sin(k*PI)*(42 if role==4 else 8))
+							var dot=p.lerp(end,k)-Vector2(0,sin(k*PI)*8)
 							if role==7:
 								var prev=p
 								for j in range(1,7):
@@ -709,13 +1017,12 @@ func board():
 									prev=edge
 							else:
 								draw_line(dot-dir*22,dot,c,3,true)
-								draw_circle(dot,9 if role==4 else 5,Color(c,.38))
+								draw_circle(dot,5,Color(c,.38))
 								draw_circle(dot,3,WHITE)
 								if role==2:
 									for side in [-1,1]:draw_line(dot,dot-dir.rotated(.48*side)*9,GOLD,2,true)
 								if role==3:
 									for j in 6:draw_line(dot,dot+Vector2.from_angle(j*PI/3+k)*8,BLUE,1.6,true)
-								if role==4 and k>.63:draw_arc(end,(k-.63)*69,0,TAU,28,Color(GOLD,(1-k)*2),3,true)
 				"sigil":
 					if age<.48:
 						var pos=motion.position_of(f.target,p)-Vector2(0,50+age*62)
@@ -748,14 +1055,25 @@ func pawn(u,p,h):
 	var time=draw_time if fighting else clock
 	var hurt=clampf((time-t.get("hurt",-2.0))/.18,0,1)
 	var recoil=sin(hurt*PI)
-	if u.get("frost",false):col=BLUE
+	if u.get("frost",false) or u.get("chilled",false):col=BLUE
+	if fighting and (pointer-(p-Vector2(0,h*.45))).length()<26 and (paused or speed==1) and u.get("range",0)>0:
+		ground_ring(p,u.range,Color(RED if enemy else BLUE,.73),.045,true)
 	var shadow=clampf(h*.36,17,35)
 	draw_set_transform(p,0,Vector2(1,.29))
 	draw_circle(Vector2.ZERO,shadow,Color("070e19bc"))
 	draw_arc(Vector2.ZERO,shadow,-.1,PI+.1,26,col,3)
 	draw_set_transform(Vector2.ZERO)
 	aura(u,p)
-	animate(u,t,p,h)
+	var body=p
+	if fighting and enemy:
+		var phase=clampf((time-t.get("shock",-1))/.24,0,1)
+		if phase<1:
+			body+=t.push*sin(phase*PI)*(1-phase)*(5 if u.get("boss",false) else 14)
+		if u.get("chilled",false):
+			for j in 4:
+				var a=time*2+j*PI/2
+				draw_line(p+Vector2(22*cos(a),6*sin(a)),p+Vector2(22*cos(a),6*sin(a)-9),BLUE,2,true)
+	animate(u,t,body,h)
 	if fighting:
 		var w=70 if u.get("boss",false) else 46
 		bar(p.x-w*.5,p.y-h-7,w,u.hp/u.max,col)
@@ -770,7 +1088,7 @@ func pawn(u,p,h):
 					var a=PI*.5*j+time*1.8
 					draw_arc(center,h*.51,a,a+.84,18,GOLD,3,true)
 				draw_colored_polygon(PackedVector2Array([p+Vector2(-7,-h-22),p+Vector2(7,-h-22),p+Vector2(0,-h-13)]),GOLD)
-		hot(p.x-26,p.y-h,52,h,action,u.name+"    %d / %d 生命"%[ceil(u.hp),u.max]+(("    点击集火" if enemy else "    点击血祭") if action else ""))
+		hot(p.x-26,p.y-h,52,h,action,u.name+"    %d / %d 生命"%[ceil(u.hp),u.max]+"\n射程 "+fmt(u.get("range",0))+" 格"+(("    点击集火" if enemy else "    点击血祭") if action else ""))
 		if recoil>.01:
 			for j in 4:
 				var v=Vector2.from_angle(PI*.5*j+.6)
@@ -806,7 +1124,7 @@ func bottom():
 		var remaining=maxf(0,b.focus.get("until",0)-b.t)
 		var active=remaining>0 and motion.tracks.has(b.focus.get("id"))
 		mid(("集火中  %.1f 秒"%remaining if active else "集火冷却  %.1f 秒"%wait) if wait>0 else "点击敌人集火  ·  持续 5 秒",620,802,380,17,GOLD if wait<=0 or active else DIM)
-		mid("点击濒死老兵血祭" if b.witch else "空格暂停    ·    悬停查看生命",620,838,380,15,DIM)
+		mid("点击濒死老兵血祭" if b.witch else "空格暂停    ·    悬停查看射程",620,838,380,15,DIM)
 		return
 	var rolling=s.phase=="roll"
 	text("点击骰子或按 1–5 锁定    ·    空格投掷" if rolling else "本波结算   ·   "+info.hands.get(s.get("lastHand",""),""),48,693,17,DIM)
@@ -815,7 +1133,7 @@ func bottom():
 		var preview=false
 		if rolling and s.rolled and modal=="" and selected<0:
 			for j in mini(6,info.options.size()-page*6):
-				if Rect2(1066,358+73*j,330,66).has_point(pointer):preview=i in info.options[page*6+j].ids
+				if Rect2(1066,358+73*j,330,66).has_point(pointer):preview=float(i) in info.options[page*6+j].ids
 		var x=47+i*111
 		var hover=hot(x,731,98,123,["lock",i] if rolling and s.rolled else [])
 		var val=int(d.value)
@@ -882,13 +1200,14 @@ func side():
 	btn("商店",x,237,102,46,["pop","shop"],2)
 	btn("扩军 %d金"%info.cost if info.cost else "已满",x+113,237,106,46,["expand"] if info.cost and s.gold>=info.cost else [],0,"增加 1 人口，最多 7 人",16)
 	btn("军团",x+230,237,100,46,["pop","army"])
+	if s.wave>=16:btn("远征工坊  %d / 3"%s.gear.size(),817,238,197,43,["pop","forge"],2,"花费金币，锻造本局生效的军备。",16)
 	if selected>=0:
 		for u in info.lineup:
 			if u.id!=selected:continue
 			text(u.name+"   Lv.%d"%u.lv,x,317,23,GOLD)
 			btn("返回",1308,312,85,40,["cell",0,0,selected])
 			art(sprite(u),x+160,526,157,238)
-			text("生命 %d    攻击 %d    间隔 %.2f 秒"%[u.hp,u.atk,u.cd],x,542,17)
+			text("生命 %d    攻击 %d    间隔 %.2f 秒"%[u.hp,u.atk,u.cd/(1+minf(.5,u.haste))],x,542,17)
 			paragraph(u.skill,x,584,325,16,DIM,5)
 			btn("训练攻击",x,738,158,47,["train",u.role,"atk"] if u.train else [],0,"第 3 波起 6 金，单职业限一次，攻击 +10%")
 			btn("训练生命",x+170,738,158,47,["train",u.role,"hp"] if u.train else [],0,"第 3 波起 6 金，单职业限一次，生命 +10%")
@@ -970,7 +1289,7 @@ func popup():
 	tip=""
 	box(0,0,1440,900,Color("070e18d9"),Color.TRANSPARENT,0)
 	box(240,120,960,660,BG,LINE,16)
-	var headings={"souls":"军团战魂","buildings":"城防建筑","gallery":"角色图鉴","pause":"暂停","help":"守夜手册","confirm":"开始新征程","shop":"夜市","army":"军团与设施","fac":"选择城防设施","sac":"献祭 · 永久强化","bag":"随身道具","gamble":"免费重投一颗","engrave":"骰面刻印","item":"使用道具","report":"战报"}
+	var headings={"forge":"远征工坊","souls":"军团战魂","buildings":"城防建筑","gallery":"角色图鉴","pause":"暂停","help":"守夜手册","confirm":"开始新征程","shop":"夜市","army":"军团与设施","fac":"选择城防设施","sac":"献祭 · 永久强化","bag":"随身道具","gamble":"免费重投一颗","engrave":"骰面刻印","item":"使用道具","report":"战报"}
 	text(headings[modal],283,153,28,GOLD)
 	if modal!="report":btn("返回",1062,151,95,44,["pop",""])
 	draw_line(Vector2(282,215),Vector2(1158,215),LINE)
@@ -989,10 +1308,10 @@ func popup():
 			var lines=[
 				["01   掷骰","每波掷 5 颗骰子，点选或按 1–5 锁定，再重投其余骰子。右侧点选牌型立即结算。"],
 				["02   招募","三条招精英，四条招霸主，葫芦带副将。两对招两人，五同可得专属设施。"],
-				["03   顺子","连续 4 点招雷电先锋，连续 5 点招五虎统领。作战会提升职业等级。"],
+				["03   射程","悬停看射程，拖动预览新站位。炮手可在战前选榴弹清群、穿甲弹打首领、霜弹减速。"],
 				["04   献祭","每波可献祭一组老兵或预备队。精华不封顶，累积 3 / 6 / 10 点激活或升级战魂。"],
 				["05   防线","蓝格内点击或拖动换位。盾牧每三击盾震，霜火扩散冻裂，队友牵制首领时刺客可侧击。"],
-				["06   守夜","点击敌人让射程内守军优先集火 5 秒，冷却 12 秒。每 5 波有首领，守过 15 波获胜。"],
+				["06   守夜","点敌人集火 5 秒，默认冷却 12 秒。每 5 波迎战首领，第 16 波开启远征工坊。"],
 				["操作","空格投骰、开战或暂停，Esc 返回，F11 全屏。战斗中退出会回到开战前。"]]
 			for i in lines.size():
 				text(lines[i][0],287,253+i*70,18,GOLD)
@@ -1001,9 +1320,26 @@ func popup():
 			art(15,720,511,255)
 			mid("新开局将替换当前存档" if modal=="confirm" else "进度已保存，战斗中退出将返回本波布阵",270,548,900,21)
 			btn("确认开局" if modal=="confirm" else "返回主菜单",550,633,340,64,["fresh" if modal=="confirm" else "home"],1)
+		"forge":
+			text("锻造后持续至战役结束，每件军备限购一次。",286,238,18,DIM)
+			text("余额   %d 金"%s.gold,933,238,18,GOLD)
+			var i=0
+			for key in ["shield","signal","breach"]:
+				var cfg=info.forge[key]
+				var y=296+i*127
+				var owned=key in s.gear
+				var unlocked=s.wave>=cfg.unlock
+				box(282,y,875,112,PLATE,GREEN if owned else LINE,10)
+				art([1,8,6][i],337,y+94,79,86)
+				text(cfg.name,398,y+12,20,GOLD)
+				paragraph(cfg.desc,398,y+47,531,16,WHITE,2)
+				var label="已锻造" if owned else ("锻造  %d 金"%cfg.cost if unlocked else "第 %d 波解锁"%cfg.unlock)
+				btn(label,956,y+30,180,53,["forge",key] if unlocked and not owned and s.gold>=cfg.cost else [],2)
+				i+=1
+			btn("前往夜市",522,691,396,51,["pop","shop"])
 		"shop":shop()
 		"army":
-			text("设施    ·    第 11 波开放第二槽位",285,239,19,GOLD)
+			text("设施    ·    第 11 波开放第二槽位" if s.total>10 else "设施    ·    短战役开放一座",285,239,19,GOLD)
 			if not info.facs: text("累计 4 次高阶充能或掷出五同后选择设施",285,285,18,DIM)
 			for i in info.facs.size():
 				var f=info.facs[i]
@@ -1020,6 +1356,7 @@ func popup():
 				var k=plans[i]
 				btn(["自动","保留"][i] if i<2 else info.sup[k].name,285+i*195,509,175,47,["setSupplyPlan",k],2 if k==s.supplyPlan else 0)
 			text("已获纹章",285,591,19,GOLD)
+			if s.wave>15:text("远征   攻击与治疗 +%d%%    生命 +%d%%"%[s.legacy.power*10,s.legacy.armor*16],565,591,17,GREEN)
 			for i in s.badges.size():
 				var item=info.items[s.badges[i]]
 				emblem(s.badges[i],285+213*(i%4),634+int(i/4)*52,40)
@@ -1083,7 +1420,7 @@ func popup():
 		"report":
 			var r=s.result
 			mid(("守夜成功" if s.phase=="end" else "防守成功") if r.won else "城堡失守",280,245,880,40,GOLD if r.won else RED)
-			mid("第 %d 波    /    %s    /    %.1f 秒"%[s.wave,info.wave.name,r.time],280,325,880,20)
+			mid("第 %d / %d 波    ·    %s    ·    %.1f 秒"%[s.wave,s.total,info.wave.name,r.time],280,325,880,20)
 			for i in 4:
 				var x=295+217*i
 				box(x,391,196,110,PLATE)
@@ -1091,12 +1428,20 @@ func popup():
 				mid("%d"%[r.kills,r.damage,r.healing,r.baseLoss][i],x,441,196,27)
 			mid("收入  +%d 金     利息  +%d     额外奖励  +%d     修复  +%d"%[r.income,r.interest,r.bonus,r.repair],280,530,880,18,GREEN)
 			if r.mvp:mid("最佳守军   "+r.mvp[0].name+"     伤害 %d   治疗 %d"%[r.mvp[0].damage,r.mvp[0].heal],280,578,880,18,DIM)
+			if r.counters.get("fired",0)>0:
+				mid("炮击 %d 发     /     最佳单发 %d 人     /     溅射 %d 人次"%[r.counters.fired,r.counters.get("bestBlast",0),r.counters.get("splash",0)],280,614,880,16,BLUE)
+			if s.phase=="result" and s.wave>=15 and int(s.wave)%5==0:
+				mid("远征补给   ·   选择一项进入下一波",279,646,882,17,GOLD)
+				for i in 3:
+					btn(["全军攻击与治疗 +10%","全军生命 +16%","城防 +6   金币 +10"][i],285+294*i,681,279,57,["nextWave",["power","armor","repair"][i]],2)
+				return
 			btn("下一波" if s.phase=="result" else "返回主菜单",550,657,340,67,["nextWave"] if s.phase=="result" else ["home"],1)
 
 func emblem(key,x,y,size):
 	if icons.has(key):draw_texture_rect(icons[key],Rect2(x,y,size,size),false)
 
 func shop():
+	if s.wave>=16:btn("远征工坊",743,151,142,44,["pop","forge"],2)
 	text("余额  %d 金"%s.gold,427,160,19,GOLD)
 	text("补货券 ×%d"%s.orderVouchers,617,163,16,DIM)
 	btn("背包  %d/3"%s.inventory.size(),902,151,141,44,["pop","bag"])
@@ -1189,9 +1534,10 @@ func _draw():
 		board()
 		bottom()
 		side()
-		if s.phase in ["result","end"]:modal="report"
+		if lesson:training_overlay()
+		elif s.phase in ["result","end"]:modal="report"
 	if modal!="":popup()
-	if clock<until and not test:
+	if clock<until and not test and not lesson:
 		box(405,85,630,51,INK,GOLD)
 		mid(toast,405,96,630,18,GOLD)
 	if tip!="":
@@ -1205,9 +1551,95 @@ func capture(key):
 	await RenderingServer.frame_post_draw
 	if DisplayServer.get_name()!="headless":
 		get_viewport().get_texture().get_image().save_png(snap+"/"+key+".png")
+func test_press(action,option=null):
+	for item in shots:
+		if item[1].size() and item[1][0]==action and (option==null or item[1][1]==option):
+			var click=InputEventMouseButton.new()
+			click.button_index=1
+			click.position=item[0].get_center()
+			click.pressed=true
+			_input(click)
+			return true
+	rules.error="Missing action "+action
+	return false
+
+func check_lesson():
+	act(["home"])
+	await capture("continue")
+	if not test_press("learn"):return
+	await capture("intro")
+	if not test_press("roll"):return
+	await capture("skip")
+	if not test_press("lesson_exit"):return
+	if not saved or s.seed!=454 or not s.rolled:
+		rules.error="Training exit replaced save"
+		return
+	await capture("restored")
+	if not test_press("learn"):return
+	var actions=["roll","lock","lock","roll","hand","deployReserve","battle"]
+	for n in actions.size():
+		shake=0
+		await capture("guide"+str(n))
+		if n==6:
+			for option in ["ap","frost","he"]:
+				if not test_press("setAmmo",option):return
+				await capture("ammo-"+option)
+				if s.ammo!=option:
+					rules.error="Ammo selector failed"
+					return
+		if objective()!=n or not test_press(actions[n]):
+			rules.error="Lesson step "+str(n)
+			return
+	filming=true
+	var count=0
+	var record=OS.get_cmdline_user_args().has("--film")
+	while not b.is_empty() and count<1400 and rules.error=="":
+		if count%2==0:call_game(["step",1])
+		if b.is_empty():break
+		motion.advance(.025)
+		draw_time=b.t+.025*(count%2)
+		if record and count<600:await capture("clip/%04d"%count)
+		if count%20==0:await capture("practice"+str(count))
+		if b.shells.size() and count%5==0:await capture("flight")
+		if b.effects.any(func(f):return f.type=="impact" and f.ids.size()>1 and abs(draw_time-f.at-.1)<.01):await capture("blast")
+		count+=1
+	filming=false
+	print("Training frames ",count)
+	if not b.is_empty() or not s.result.won or not s.result.counters.get("fired",0):
+		rules.error="Training failed"
+		return
+	await capture("trained")
+	if not test_press("lesson_exit"):return
+	if not saved or s.seed!=454 or not s.rolled or s.units[0].x!=5:
+		rules.error="Lesson save isolation"
+		return
+	print("PASS lesson mouse input, skip, ammo, artillery and save isolation")
+	title=false
+
 func verify():
 	saved=false
 	await capture("title")
+	if OS.get_cmdline_user_args().has("--lesson"):
+		for option in ROUTES:
+			if not test_press("length",option) or total!=option:
+				push_error("Wave selector failed")
+				get_tree().quit(1)
+				return
+			await capture("menu"+str(option))
+			if not test_press("begin") or s.total!=option:
+				push_error("New game length failed")
+				get_tree().quit(1)
+				return
+			call_game(["init"])
+			if s.total!=option:
+				push_error("Length persistence failed")
+				get_tree().quit(1)
+				return
+			act(["home"])
+			saved=false
+			await capture("reset")
+		print("PASS all six length buttons, start and reload")
+		total=15
 	modal="gallery"
 	await capture("gallery")
 	modal="buildings"
@@ -1253,6 +1685,12 @@ func verify():
 		get_tree().quit(1)
 		return
 	print("PASS drag, reload, icon count ",icons.size())
+	if OS.get_cmdline_user_args().has("--lesson"):
+		await check_lesson()
+		if rules.error!="":
+			printerr(rules.error)
+			get_tree().quit(1)
+			return
 	act(["hand",0])
 	await capture("reserve")
 	act(["deployReserve",[]])
@@ -1266,8 +1704,10 @@ func verify():
 	get_tree().quit(0 if rules.error=="" else 1)
 
 func campaign():
-	call_game(["new",4,"smith","standard"])
-	for wave in range(1,16):
+	var long_run=OS.get_cmdline_user_args().has("--long")
+	var limit=30 if long_run else 15
+	call_game(["new",7 if long_run else 4,"smith","standard",limit])
+	for wave in range(1,limit+1):
 		call_game(["roll"])
 		for j in 2:
 			if info.options[0].rank>=4:break
@@ -1284,9 +1724,13 @@ func campaign():
 			if s.reserve.pop+info.pop>s.pop and info.cost and s.gold>=info.cost:call_game(["expand"])
 			if s.reserve.pop+info.pop<=s.pop:call_game(["deployReserve",[]])
 			else:call_game(["drillReserve","atk"])
+		if wave==26:
+			modal="forge"
+			await capture("forge")
+			modal=""
 		await capture("prepared")
 		call_game(["battle"])
-		if wave==10 and OS.get_cmdline_user_args().has("--film"):
+		if wave==10 and OS.get_cmdline_user_args().has("--battle-film"):
 			filming=true
 			for frame in 480:
 				if frame%2==0:call_game(["step",1])
@@ -1303,5 +1747,7 @@ func campaign():
 			rules.error="failed wave "+str(wave)
 			break
 		print("PASS wave ",wave," hp ",s.base)
-		if wave<15:act(["nextWave"])
+		if wave==15 and long_run:await capture("reward")
+		if wave<limit:act(["nextWave","power"])
+	if s.phase!="end" or s.wave!=limit:rules.error="campaign length failed"
 	await capture("win")

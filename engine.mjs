@@ -1,4 +1,4 @@
-export const RULES_REVISION=79, MAX_WAVE=15, ENGRAVE_LIMIT=8;
+export const RULES_REVISION=79, MAX_WAVE=30, ENGRAVE_LIMIT=8;
 export const TRAIN_BONUS=.10, TRAIN_LIMIT=3, TRAIN_COST=6, MARK_BONUS=.30, RITUAL_COST=3, RITUAL_LATE_COST=4;
 export const ESSENCE={atk:{name:"力量",label:"攻击 / 治疗",rate:3,color:"#e89b83"},hp:{name:"生命",label:"最大生命",rate:4,color:"#9acb94"},haste:{name:"迅捷",label:"攻击 / 治疗频率",rate:2.5,color:"#e7c36c"},guard:{name:"坚韧",label:"伤害减免",rate:2.5,color:"#99c3ee"}};
 export const ROLE_ESSENCE={1:["hp","guard"],2:["atk","haste"],3:["haste","guard"],4:["atk","hp"],5:["hp","haste"],6:["haste","atk"],7:["haste","atk"],8:["guard","hp"]};
@@ -28,7 +28,7 @@ export function trainingCost(s,role){let t=s.training?.[role];return s.wave>=3&&
 export function train(s,role,stat){if(!["roll","form"].includes(s.phase)||!ROLES[role]||!["atk","hp"].includes(stat)||s.wave<3||!s.units.some(u=>u.role===role))return false;let cost=trainingCost(s,role);if(!cost||!pay(s,cost))return false;s.training??={};s.training[role]??={atk:0,hp:0};s.training[role][stat]++;s.shopSpend=(s.shopSpend||0)+cost;return true}
 export function buySupply(s,type){let q=SUPPLIES[type];if(!q||!["roll","form"].includes(s.phase)||s.wave<2||s.supplyBought||s.supplies.length>=2||!pay(s,q.cost))return false;s.supplies.push(type);s.supplyBought=true;s.shopSpend=(s.shopSpend||0)+q.cost;return true}
 
-export const ROLES={1:{name:"盾卫",long:"盾卫骰",hp:210,atk:14,range:.6,cd:1.05,speed:1.55,color:"#86a5b0",icon:"🛡",skill:"前排拦截攻城车 · 自身减伤8%。有牧师时盾卫每第三击对附近两名普通敌人追加盾震"},2:{name:"弓手",long:"弓手骰",hp:108,atk:23,range:3.5,cd:.93,speed:1.6,color:"#83b571",icon:"🏹",skill:"优先攻城车 · 对其伤害+30%；残血非Boss补刀+20%"},3:{name:"冰法",long:"冰法骰",hp:120,atk:22,range:3.15,cd:1.15,speed:1.45,color:"#79c5e4",icon:"❄",skill:"30%减速（攻城车45%）· 优先炮手目标，霜印供其他职业增伤15%，炮手额外增伤15%"},4:{name:"炮手",long:"炮手骰",hp:135,atk:31,range:3.2,cd:1.50,speed:1.35,color:"#da9857",icon:"💣",skill:"范围炮击 · 对重甲增伤25%/40% · 炮击霜印触发冻裂：短距击退普通敌军（每3秒扩散至1名邻近普通敌军并追加85%攻击伤害）、破甲15点、降低攻击频率30%（Boss不击退，攻频降低20%）；冻裂锤将蓄力可弱化重锤；附近盾卫/五虎获得10%生命护盾（3秒共用冷却，上限25%）"},5:{name:"牧师",long:"牧师骰",hp:118,atk:20,range:2.8,cd:1.15,speed:1.5,color:"#ded0a3",icon:"✚",skill:"治疗伤员 · 无需治疗时弱攻击"},6:{name:"刺客",long:"刺客骰",hp:116,atk:24,range:.6,cd:.96,speed:2.05,color:"#bb86ba",icon:"†",skill:"切入后排 · 对后排伤害+25%，正面首领伤害−25%，队友牵制时改为+20%，有队友时首次首领伤害减半"},7:{name:"雷电先锋",hp:185,atk:28,range:2.8,cd:1.1,speed:1.6,color:"#73bed7",icon:"ϟ",skill:"闪电链 · Lv.3多目标，Lv.5提高跳跃伤害"},8:{name:"五虎统领",hp:275,atk:30,range:.8,cd:1.05,speed:1.55,color:"#e6b559",icon:"♜",skill:"战阵光环 · Lv.3/5强化光环、震击"}};
+export const ROLES={1:{name:"盾卫",long:"盾卫骰",hp:210,atk:14,range:.6,cd:1.05,speed:1.55,color:"#86a5b0",icon:"🛡",skill:"前排拦截攻城车 · 自身减伤8%。有牧师时盾卫每第三击对附近两名普通敌人追加盾震"},2:{name:"弓手",long:"弓手骰",hp:108,atk:23,range:3.5,cd:.93,speed:1.6,color:"#83b571",icon:"🏹",skill:"优先攻城车 · 对其伤害+30%；残血非Boss补刀+20%"},3:{name:"冰法",long:"冰法骰",hp:120,atk:22,range:3.15,cd:1.15,speed:1.45,color:"#79c5e4",icon:"❄",skill:"30%减速（攻城车45%）· 优先炮手目标，霜印供其他职业增伤15%，炮手额外增伤15%"},4:{name:"炮手",long:"炮手骰",hp:135,atk:31,range:3.2,cd:1.50,speed:1.35,color:"#da9857",icon:"💣",skill:"弹道炮击，落点向外衰减，可切换弹药 · 对重甲增伤25%/40% · 炮击霜印触发冻裂：短距击退普通敌军（每3秒扩散至1名邻近普通敌军并追加85%攻击伤害）、破甲15点、降低攻击频率30%（Boss不击退，攻频降低20%）；冻裂锤将蓄力可弱化重锤；附近盾卫/五虎获得10%生命护盾（3秒共用冷却，上限25%）"},5:{name:"牧师",long:"牧师骰",hp:118,atk:20,range:2.8,cd:1.15,speed:1.5,color:"#ded0a3",icon:"✚",skill:"治疗伤员 · 无需治疗时弱攻击"},6:{name:"刺客",long:"刺客骰",hp:116,atk:24,range:.6,cd:.96,speed:2.05,color:"#bb86ba",icon:"†",skill:"切入后排 · 对后排伤害+25%，正面首领伤害−25%，队友牵制时改为+20%，有队友时首次首领伤害减半"},7:{name:"雷电先锋",hp:185,atk:28,range:2.8,cd:1.1,speed:1.6,color:"#73bed7",icon:"ϟ",skill:"闪电链 · Lv.3多目标，Lv.5提高跳跃伤害"},8:{name:"五虎统领",hp:275,atk:30,range:.8,cd:1.05,speed:1.55,color:"#e6b559",icon:"♜",skill:"战阵光环 · Lv.3/5强化光环、震击"}};
 export const FAC={1:{name:"嘲讽稻草人",icon:"🪵",desc:"350/450 HP · 战前部署至前线/中线，主动吸引附近非Boss（含射手、攻城车）；技能扩大嘲讽范围并获得护盾"},2:{name:"圣羽哨兵",icon:"🏹",desc:"城防射击 · 过载连射"},3:{name:"永冬冰核",icon:"❄",desc:"区域减速 40% · 持续5秒"},4:{name:"浮空炮艇",icon:"💥",desc:"区域炮击 · 基础110伤害"},5:{name:"圣光神殿",icon:"✚",desc:"全军回复 28% 最大生命"},6:{name:"暗杀祭坛",icon:"☾",desc:"处决生命低于14%的普通敌人"}};
 export const COMMANDERS={standard:{name:"标准指挥官",desc:"无独特能力，体验基础规则。",icon:"♜"},gambler:{name:"老千赌徒",desc:"每波额外免费重投一颗指定骰子。",icon:"🎲"},witch:{name:"血祭巫医",desc:"濒死献祭免金币；军团精华强化全军，附近友军攻速 +25%。",icon:"☾"},smith:{name:"大匠师",desc:"第一座设施自动免费升至 Lv.2。",icon:"⚒"},merchant:{name:"吝啬商人",desc:"每波首件随机商品减价 2G。",icon:"◈"}};
 export const ITEMS={
@@ -67,6 +67,29 @@ red:{name:"焚城双子·赤",hp:3250,atk:55,speed:.94,range:.8,cd:1.3,armor:.10
 blue:{name:"焚城双子·蓝",hp:1750,atk:30,speed:.8,range:2.8,cd:1.45,armor:0,color:"#6199ce",boss:true,tip:"蓄力1.8秒治疗赤魔；冰法或刺客命中即可打断，优先击杀蓝魔"},
 final:{name:"终焉骰神",hp:5200,atk:55,speed:.73,range:2.6,cd:1.55,armor:.18,color:"#b78edb",boss:true,tip:"陨石、召唤、护盾交替；冰法命中蓄力时弱化陨石25%，炮手攻击护盾效率+60%；半血狂暴，登场42秒后每12秒伤害+20%（最多60%），牧师治疗−25%"}
 };
+export const LENGTHS=[5,10,15,20,25,30];
+export const campaignLength=s=>LENGTHS.includes(s.total)?s.total:15;
+export const FORGE={
+ shield:{name:"前阵塔盾",unlock:16,cost:24,desc:"盾卫、刺客与五虎统领在开战时获得最大生命 20% 的护盾。"},
+ signal:{name:"烽火令旗",unlock:21,cost:32,desc:"集火冷却从 12 秒缩短到 8 秒。集火期间，守军对标记目标增伤 15%。"},
+ breach:{name:"破阵锻刃",unlock:26,cost:40,desc:"守军命中精英与首领时忽略 12 个百分点护甲，最低降至零。"}
+};
+export function forge(s,key){
+ if(!["roll","form"].includes(s.phase)||!Object.hasOwn(FORGE,key))return false;
+ const cfg=FORGE[key];
+ if(s.wave<cfg.unlock||s.gear?.includes(key)||!pay(s,cfg.cost))return false;
+ (s.gear??=[]).push(key);
+ return true
+}
+export const AMMO={
+ he:{name:"榴弹",color:"#ffaf46",radius:1.28,power:1,splash:.72,desc:"半径 1.28 格，溅射从 72% 衰减至 25%。适合密集敌群。"},
+ ap:{name:"穿甲弹",color:"#ffe491",radius:.68,power:1.35,splash:.38,desc:"直击伤害 +35%，爆炸半径 0.68 格。推荐对付首领和重甲。"},
+ frost:{name:"霜弹",color:"#76dcff",radius:1.45,power:.82,splash:.48,desc:"直击伤害 −18%，半径 1.45 格，减速 30% 两秒，首领上限 20%。"}
+};
+export function setAmmo(s,key){
+ if(!["form","roll"].includes(s.phase)||!Object.hasOwn(AMMO,key))return false;
+ s.ammo=key;return true
+}
 export const WAVES=[
 {name:"初次守夜",hint:"教学 · 先组建前排与输出，守住城堡。",batches:[["wood",3]]},
 {name:"木偶来袭",hint:"第二批敌人在后方出现；军备商店已开启。",batches:[["wood",3],["wood",3]]},
@@ -82,7 +105,22 @@ export const WAVES=[
 {name:"疾风攻城",hint:"猎犬、射手与攻城车来袭；前排盾卫拦车、弓手拆车、冰法控速。",batches:[["dog",6],["shooter",3,"eliteShooter",1],["bomb",3,"dog",2]]},
 {name:"裂变军团",hint:"双母体会不断增援，刺客与高爆发至关重要。",batches:[["armor",3,"eliteArmor",2],["eliteShooter",1,"shooter",3],["mother",2,"dog",3]]},
 {name:"最后防线",hint:"混合高压，最后一批攻城车；盾卫分散拦截，预留冰核或破甲火雷。",batches:[["wood",6,"dog",3],["dog",3,"armor",3,"eliteArmor",2],["shooter",3,"eliteShooter",2,"bomb",3]]},
-{name:"终焉骰神",hint:"冰法弱化陨石，炮手专攻护盾；准备持续输出与续航。",batches:[["wood",5,"armor",2],["final",1,"eliteArmor",1],["eliteShooter",1,"shooter",2,"bomb",2]]}
+{name:"终焉骰神",hint:"冰法弱化陨石，炮手专攻护盾；准备持续输出与续航。",batches:[["wood",5,"armor",2],["final",1,"eliteArmor",1],["eliteShooter",1,"shooter",2,"bomb",2]]},
+{name:"铁骑破晓",hint:"猎犬掩护重甲推进。用霜弹减速，别让后排失去保护。",batches:[["dog",6,"armor",3],["eliteArmor",3,"shooter",4],["dog",5,"eliteShooter",2]]},
+{name:"双线拆城",hint:"两轮车阵相隔五秒。第一轮用集火，第二轮靠盾卫拦截。",batches:[["armor",4,"wood",4],["bomb",3,"eliteShooter",2],["dog",5,"bomb",3]]},
+{name:"孵巢暗卫",hint:"母体受射手掩护。刺客可切入后排，榴弹清理增援。",batches:[["eliteArmor",3,"dog",4],["mother",2,"shooter",3],["eliteShooter",3,"armor",3]]},
+{name:"城下火雨",hint:"精英射手集中出现。注意牧师站位，为下一波保留补给。",batches:[["wood",6,"eliteArmor",3],["eliteShooter",4,"shooter",3],["bomb",3,"dog",4]]},
+{name:"双锤围城",hint:"两名锤将相隔五秒进场。集火先到的锤将，盾卫分开保护队友。",batches:[["armor",3,"dog",3],["boss",1,"shooter",2],["boss",1,"dog",3]]},
+{name:"铁壁长廊",hint:"硬甲连队推进。穿甲弹强化直击，冰法与炮手可联手冻裂。",batches:[["eliteArmor",4,"wood",4],["armor",5,"eliteShooter",3],["eliteArmor",3,"bomb",2]]},
+{name:"月蚀兽潮",hint:"三批猎犬夹击。霜弹拖慢突破，雷电先锋清场。",batches:[["dog",9],["dog",6,"eliteShooter",3],["mother",2,"dog",5]]},
+{name:"沉默炮阵",hint:"精英射手干扰拆车。将盾卫放在前排，集火即将引爆的车。",batches:[["shooter",5,"eliteArmor",3],["eliteShooter",4,"bomb",3],["armor",3,"bomb",3]]},
+{name:"繁殖禁区",hint:"母体分两批抵达，尽早处理首批，避免木偶积压。",batches:[["mother",1,"dog",4],["eliteArmor",3,"shooter",4],["mother",2,"eliteShooter",2]]},
+{name:"双子复燃",hint:"蓝魔治疗会拖长战斗。冰法、刺客优先断疗，留人拦车。",batches:[["eliteArmor",3,"dog",3],["red",1,"blue",1],["eliteShooter",2,"bomb",2],["dog",4]]},
+{name:"深夜穿插",hint:"密集猎犬之后是精英射手和重甲，注意后排保护。",batches:[["dog",7,"shooter",3],["eliteArmor",4,"eliteShooter",3],["dog",4,"bomb",3]]},
+{name:"熔炉军团",hint:"重甲保护三批攻城车。持续控制比单次爆发可靠。",batches:[["bomb",2,"armor",4],["eliteArmor",3,"bomb",3],["bomb",3,"eliteShooter",3]]},
+{name:"黑潮孵化",hint:"猎犬与木偶前后夹击。用榴弹压住成群的敌人。",batches:[["dog",6,"mother",1],["shooter",4,"eliteArmor",3],["mother",2,"dog",5],["eliteShooter",2]]},
+{name:"王座前夜",hint:"四批混编，先处理射手再拦车。保留一份补给给终战。",batches:[["eliteShooter",3,"armor",4],["dog",5,"eliteArmor",2],["bomb",3,"dog",3],["shooter",3,"eliteArmor",2]]},
+{name:"双王终夜",hint:"锤将先到，骰神随后。盾卫抗重锤，冰法弱化陨石，炮手破盾。",batches:[["boss",1,"wood",3],["eliteArmor",2],["final",1],["eliteShooter",2,"dog",3]]}
 ];
 // Meaningful pre-battle counters. Any role level works; strength comes from composition.
 export const BOSS_PLANS={
@@ -90,6 +128,9 @@ export const BOSS_PLANS={
  10:{title:"双子断疗",summary:"蓝魔蓄力1.8秒为赤魔治疗，冰法或刺客命中可打断；刺客优先切蓝魔。",roles:[{ids:[3,6],label:"冰法 / 刺客 · 断疗"},{ids:[1,8],label:"前排 · 承伤"}],supply:"heal"},
  15:{title:"终焉破盾",summary:"冰法攻击蓄力中的骰神，让陨石伤害降低25%；炮手打护盾效率+60%。登场42秒开始压制，每12秒伤害+20%（最多60%），牧师治疗−25%。",roles:[{ids:[3],label:"冰法 · 弱化陨石"},{ids:[4],label:"炮手 · 破盾"},{ids:[5],label:"牧师 · 续航"}],supply:"bomb"}
 };
+BOSS_PLANS[20]={...BOSS_PLANS[5],title:"双锤夹击"};
+BOSS_PLANS[25]={...BOSS_PLANS[10],title:"双子复燃"};
+BOSS_PLANS[30]={...BOSS_PLANS[15],title:"双王终夜",roles:[...BOSS_PLANS[15].roles,BOSS_PLANS[5].roles[0]]};
 export function setSupplyPlan(s,plan){if(!["roll","form"].includes(s.phase)||!(plan==="auto"||plan==="hold"||s.supplies.includes(plan)))return false;s.supplyPlan=plan;return true}
 export const LEVELS=[0,3,6,10,15], STRAIGHT_LEVELS=[0,2,4,7,10], COSTS={4:8,5:12,6:18,7:24}, rank={five:9,four:8,full:7,big:6,small:5,three:4,two:3,pair:2,single:1,cash:0};
 export const HANDS={five:"五同 · 快艇",four:"四条",full:"葫芦",big:"大顺子",small:"小顺子",three:"三条",two:"两对",pair:"对子",single:"单骰",cash:"全部变现"};
@@ -100,13 +141,13 @@ export function randInt(s,n){return Math.floor(rng(s)*n)}
 export function level(xp){return LEVELS.filter(x=>xp>=x).length}
 export function roleLevels(id){return id>=7?STRAIGHT_LEVELS:LEVELS}
 export function getXP(s,id){return roleLevels(id).filter(x=>(s.xp[id]||0)>=x).length}
-export function migrateProgress(s){let xp=s.xp??={};for(let r=1;r<=8;r++)if(!Number.isFinite(xp[r]))xp[r]=r>=7&&s.version<75&&s.units.some(u=>u.role===r)?STRAIGHT_LEVELS[Math.min(4,2*(chapter(s.wave)-1))]:0;s.reserve??=null;s.drill??=null;s.ritual??={};for(const k of Object.keys(ESSENCE))s.ritual[k]??=0;s.anchor??=null;s.undoRoll??=null;s.recastUsed??=false;s.rewindUsed??=false;s.decoyPosition??={depth:"front",lane:1};s.shopOrders??=0;s.orderVouchers??=0;s.rewindUses??=0;s.recastUses??=0;
+export function migrateProgress(s){s.total=campaignLength(s);s.gear??=[];s.legacy??={power:0,armor:0};s.ammo??='he';let xp=s.xp??={};for(let r=1;r<=8;r++)if(!Number.isFinite(xp[r]))xp[r]=r>=7&&s.version<75&&s.units.some(u=>u.role===r)?STRAIGHT_LEVELS[Math.min(4,2*(chapter(s.wave)-1))]:0;s.reserve??=null;s.drill??=null;s.ritual??={};for(const k of Object.keys(ESSENCE))s.ritual[k]??=0;s.anchor??=null;s.undoRoll??=null;s.recastUsed??=false;s.rewindUsed??=false;s.decoyPosition??={depth:"front",lane:1};s.shopOrders??=0;s.orderVouchers??=0;s.rewindUses??=0;s.recastUses??=0;
  if(s.version<77&&s.shop?.includes("I07")){if(s.shop[s.lockedShop]==="I07")s.lockedShop=-1;s.shop=s.shop.map(id=>id==="I07"?(["I01","I02","I03","I04"].find(k=>!s.shop.includes(k))||null):id)}return s}
 export function stats(s,id,hand="single",sub=false,marks=[]){
  const r=ROLES[id],l=getXP(s,id);let m=1+.10*(l-1);
  const sh=sub?[.55,.55]:shapes[hand]||[1,1];let am=Math.min(.60,marks.filter(x=>x==="atk").length*MARK_BONUS),hm=Math.min(.60,marks.filter(x=>x==="hp").length*MARK_BONUS),tr=s.training?.[id]||{atk:0,hp:0},ritual=ritualInfo(s).pcts,drill=s.drill||{atk:0,hp:0};
  const badge=s.badges?.includes("T01")&&["single","pair","two"].includes(hand)&&!sub?1.20:1,king=s.badges?.includes("T03")&&hand==="four"?1.10:1;
- return {...r,hp:Math.round(r.hp*m*sh[0]*badge*(1+hm+TRAIN_BONUS*tr.hp+ritual.hp/100+(drill.hp||0)/100)),atk:Math.round(r.atk*m*sh[1]*badge*king*(1+am+TRAIN_BONUS*tr.atk+ritual.atk/100+(drill.atk||0)/100)),lv:l,haste:ritual.haste/100+Math.min(.24,marks.filter(x=>x==="haste").length*.12),guard:ritual.guard/100}
+ return {...r,hp:Math.round(r.hp*m*sh[0]*badge*(1+.16*(s.legacy?.armor||0))*(1+hm+TRAIN_BONUS*tr.hp+ritual.hp/100+(drill.hp||0)/100)),atk:Math.round(r.atk*m*sh[1]*badge*king*(1+.10*(s.legacy?.power||0))*(1+am+TRAIN_BONUS*tr.atk+ritual.atk/100+(drill.atk||0)/100)),lv:l,haste:ritual.haste/100+Math.min(.24,marks.filter(x=>x==="haste").length*.12),guard:ritual.guard/100}
 }
 // Preserve every legacy point. Beyond eight in ONE attribute, taper the marginal return.
 function blessing(k,n){
@@ -137,9 +178,9 @@ function triggerSoul(b,actor){
  if(b.procs===1)event(b,soul.name+" · 战魂触发","good")
 }
 export function goldBonus(s){return Math.min(6,s.dice.filter(d=>d.mark==="gold").length*3)}
-export function newGame(seed=(Math.random()*4294967295)>>>0,commander="standard",difficulty="standard"){
+export function newGame(seed=(Math.random()*4294967295)>>>0,commander="standard",difficulty="standard",total=15){
  seed=(Number(seed)>>>0)||1;if(!COMMANDERS[commander])commander="standard";
- let s={stance:'normal',version:79,rulesRevision:RULES_REVISION,seed,random:seed,difficulty:DIFFICULTIES[difficulty]?difficulty:"standard",training:{},ritual:{atk:0,hp:0,haste:0,guard:0},anchor:null,undoRoll:null,recastUsed:false,rewindUsed:false,decoyPosition:{depth:"front",lane:1},shopOrders:0,orderVouchers:0,rewindUses:0,recastUses:0,ritualUsed:false,ritualCount:0,ritualSpend:0,supplies:[],supplyPlan:"auto",supplyBought:false,shopSpend:0,shopUses:0,wave:1,base:20,gold:10,pop:3,xp:{1:0,2:0,3:0,4:0,5:0,6:0,7:0,8:0},reserve:null,drill:null,phase:"roll",rolled:false,rerolls:2,paid:false,refreshes:0,lockedShop:-1,shop:[],inventory:[],badges:[],units:[],facility:null,facility2:null,charge:0,streak:0,gamblerUsed:false,smithUsed:false,merchantUsed:false,witchUsed:false,wildUsed:false,sacXP:0,commander,nextId:1,income:10,spent:0,kills:0,highest:0,log:[],dice:Array.from({length:5},(_,i)=>({id:i,faces:Array.from({length:6},(_,j)=>({value:j+1,mark:null,modified:false})),face:0,value:0,mark:null,locked:false})),facOffer:null};
+ let s={gear:[],total:campaignLength({total}),ammo:'he',legacy:{power:0,armor:0},stance:'normal',version:79,rulesRevision:RULES_REVISION,seed,random:seed,difficulty:DIFFICULTIES[difficulty]?difficulty:"standard",training:{},ritual:{atk:0,hp:0,haste:0,guard:0},anchor:null,undoRoll:null,recastUsed:false,rewindUsed:false,decoyPosition:{depth:"front",lane:1},shopOrders:0,orderVouchers:0,rewindUses:0,recastUses:0,ritualUsed:false,ritualCount:0,ritualSpend:0,supplies:[],supplyPlan:"auto",supplyBought:false,shopSpend:0,shopUses:0,wave:1,base:20,gold:10,pop:3,xp:{1:0,2:0,3:0,4:0,5:0,6:0,7:0,8:0},reserve:null,drill:null,phase:"roll",rolled:false,rerolls:2,paid:false,refreshes:0,lockedShop:-1,shop:[],inventory:[],badges:[],units:[],facility:null,facility2:null,charge:0,streak:0,gamblerUsed:false,smithUsed:false,merchantUsed:false,witchUsed:false,wildUsed:false,sacXP:0,commander,nextId:1,income:10,spent:0,kills:0,highest:0,log:[],dice:Array.from({length:5},(_,i)=>({id:i,faces:Array.from({length:6},(_,j)=>({value:j+1,mark:null,modified:false})),face:0,value:0,mark:null,locked:false})),facOffer:null};
  s.units.push(makeUnit(s,1,"single",false,[],3,1),makeUnit(s,2,"single",false,[],1,1));refreshShop(s,true);return s;
 }
 export function makeUnit(s,role,hand,sub=false,marks=[],x=2,y=1){return {id:s.nextId++,role,hand,sub,marks,x,y,fought:false,group:null}}
@@ -242,11 +283,11 @@ export function canEngrave(s,di,fi,id){
  if(id==="E04"&&s.dice.some(d=>d.faces.some(f=>f.value===0)))return false;return true;
 }
 export function engravingTargets(s,id){return s.dice.some((d,i)=>d.faces.some((f,j)=>canEngrave(s,i,j,id)))}
-export function itemAvailable(s,id){let item=ITEMS[id];if(!item||id==="I07")return false;if(item.type==="纹章"&&s.badges.includes(id))return false;if(item.type==="刻印"&&!engravingTargets(s,id))return false;if(id==="I06"&&s.wave>=MAX_WAVE)return false;return true}
+export function itemAvailable(s,id){let item=ITEMS[id];if(!item||id==="I07")return false;if(item.type==="纹章"&&s.badges.includes(id))return false;if(item.type==="刻印"&&!engravingTargets(s,id))return false;if(id==="I06"&&s.wave>=campaignLength(s))return false;return true}
 export function shopCategory(id){return ITEMS[id]?.type==="单次"?"即时道具":ITEMS[id]?"构筑商品":"空槽"}
 export const SHOP_ORDERS={any:"综合补货",instant:"即时道具",engrave:"骰面刻印",badge:"职业纹章"};
 const orderMatches=(id,order)=>!!ITEMS[id]&&(order==="instant"?ITEMS[id].type==="单次":order==="engrave"?ITEMS[id].type==="刻印":order==="badge"?ITEMS[id].type==="纹章":true);
-function shopPool(s){return Object.keys(ITEMS).filter(id=>itemAvailable(s,id)&&(s.wave>=5||ITEMS[id].rar!=="传说")&&(s.wave<13||!["E01","E02","E04","E05"].includes(id)))}
+function shopPool(s){return Object.keys(ITEMS).filter(id=>itemAvailable(s,id)&&(s.wave>=5||ITEMS[id].rar!=="传说")&&(s.wave<campaignLength(s)-2||!["E01","E02","E04","E05"].includes(id)))}
 export const orderCost=(order,s=null)=>order==="any"?3:(s?.orderVouchers>0?0:2);
 const orderPool=(s,order)=>shopPool(s).filter(id=>!s.shop.includes(id)&&orderMatches(id,order)&&(s.inventory.length<3||ITEMS[id].type!=="单次"));
 export function orderSlots(s,order){if(order==="any"||!Object.hasOwn(SHOP_ORDERS,order)||!orderPool(s,order).length)return [];return [0,1,2].filter(i=>i!==s.lockedShop)}
@@ -291,7 +332,7 @@ export function buy(s,slot,engrave=null){
 export function itemTargets(s,id,di){
  if(s.phase!=="roll"||!s.rolled)return [];let d=s.dice[di];if(!d)return [];
  if(id==="I01")return !s.recastUsed?[{arg:null,value:null}]:[];
- if(id==="I06")return s.wave<MAX_WAVE&&!s.anchor&&d.value>0?[{arg:null,value:d.value}]:[];
+ if(id==="I06")return s.wave<campaignLength(s)&&!s.anchor&&d.value>0?[{arg:null,value:d.value}]:[];
  if(id==="I07")return canRewind(s,false)?[{arg:null,value:null}]:[];
  if(d.value<=0)return [];
  if(id==="I02")return [-1,1].map(arg=>({arg,value:(d.value-1+arg+6)%6+1}));
@@ -314,7 +355,15 @@ export function buyRewind(s){return rewind(s,true)}
 export function glueOptions(s,di){let others=s.dice.filter((_,i)=>i!==di).map(x=>x.value);return [1,2,3,4,5,6].filter(v=>v!==s.dice[di].value&&[1,2,3].some(start=>v>=start&&v<=start+3&&[start,start+1,start+2,start+3].filter(n=>n!==v).every(n=>others.includes(n))))}
 export function sellItem(s,index){if(!["roll","form"].includes(s.phase)||!Number.isInteger(index)||index<0||!s.inventory[index])return false;s.inventory.splice(index,1);gain(s,1);return true}
 export function paidReroll(s){if(s.phase!=="roll"||s.paid||!pay(s,4))return false;s.paid=true;s.rerolls++;return true}
-export function nextWave(s){if(s.phase!=="result"||s.wave>=MAX_WAVE)return false;s.wave++;s.stance="normal";s.phase="roll";s.reserve=null;s.drill=null;s.undoRoll=null;s.rolled=false;s.rerolls=2+(s.streak>=2?1:0);if(s.streak>=2)s.streak=0;s.dice.forEach(d=>{d.value=0;d.mark=null;d.locked=false});s.paid=false;s.refreshes=0;s.gamblerUsed=s.merchantUsed=s.witchUsed=s.wildUsed=false;s.sacXP=0;s.ritualUsed=false;s.lastHand=null;s.supplyBought=false;s.supplyPlan="auto";s.recastUsed=false;s.rewindUsed=false;refreshShop(s,true);return true}
+export function nextWave(s,reward="power"){
+ if(s.phase!=="result"||s.wave>=campaignLength(s))return false;
+ if(s.wave>=15&&s.wave%5===0){
+   if(!["power","armor","repair"].includes(reward))return false;
+   s.legacy??={power:0,armor:0};
+   if(reward==="repair"){s.base=Math.min(20,s.base+6);gain(s,10)}
+   else s.legacy[reward]++;
+ }
+ s.wave++;s.stance="normal";s.phase="roll";s.reserve=null;s.drill=null;s.undoRoll=null;s.rolled=false;s.rerolls=2+(s.streak>=2?1:0);if(s.streak>=2)s.streak=0;s.dice.forEach(d=>{d.value=0;d.mark=null;d.locked=false});s.paid=false;s.refreshes=0;s.gamblerUsed=s.merchantUsed=s.witchUsed=s.wildUsed=false;s.sacXP=0;s.ritualUsed=false;s.lastHand=null;s.supplyBought=false;s.supplyPlan="auto";s.recastUsed=false;s.rewindUsed=false;refreshShop(s,true);return true}
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 const move=(a,b,dt,speed)=>{let dx=b.x-a.x,dy=b.y-a.y,ds=Math.hypot(dx,dy);if(ds>.001){let m=Math.min(ds,dt*speed);a.x+=dx/ds*m;a.y=clamp(a.y+dy/ds*m,.35,3.65)}};
 const nearest=(a,arr)=>arr.reduce((best,t)=>!best||distance(a,t)<distance(a,best)?t:best,null);
@@ -324,11 +373,16 @@ export function deserializeBattle(data){if(!data||!Array.isArray(data.units)||!A
  for(let e of result.enemies){e.engaged??=!!e.attackTarget;if(e.kind==="final")e.spawnAt??=result.t}
  for(let e of result.effects||[]){if(e.type==="warning"&&e.label)e.label=e.label.split(" · ")[0]}
  return result}
+export function waveFor(s){
+ return s.trainingRun?{name:"炮术演练",hint:"先让盾卫拦截，再由炮手轰击密集目标。",batches:[["wood",5],["armor",1,"wood",4]]}:WAVES[s.wave-1]
+}
 export function startBattle(s){
  if(s.phase!=="form"||s.facOffer||s.reserve||usedPop(s)>s.pop||s.units.some(u=>!ROLES[u.role]||u.x<0||u.x>5||u.y<0||u.y>3)||new Set(s.units.filter(u=>!u.sub).map(u=>u.x+","+u.y)).size!==usedPop(s))return null;
  let b={blessing:ritualInfo(s),procs:0,t:0,base:s.base,openingGold:s.gold,units:s.units.map(u=>{let st=stats(s,u.role,u.hand,u.sub,u.marks);return {...u,...st,max:st.hp,hp:st.hp,x:u.x+1+(u.sub?.30:0),y:u.y+.5+(u.sub?.3:0),homeX:u.x+1,homeY:u.y+.5,next:st.cd,damage:0,healed:0,taken:0,slow:0,shield:0,dead:false,strikes:0,speedUntil:0,invuln:0,skillNext:6}}),enemies:[],queue:[],effects:[],killed:0,leaks:0,done:false,win:false,nextEnemy:1,facilities:facilities(s).map(f=>({...f,charge:1,next:0,until:0})),auto:true,supplyPlan:s.supplyPlan||"auto",supplyUsed:false,supplyName:null,counters:{guard:0,interrupt:0,chill:0,barrier:0,carIntercept:0,carDisarm:0,carLeak:0,frostfire:0,frostShatter:0,frostCover:0,ironward:0,straightLink:0,decoyAbsorb:0,decoyPulled:0,decoyBombs:0},drill:s.drill?{...s.drill}:null,summoned:0,warningSeq:0,events:[],damage:0,healing:0,baseLoss:0,slowZone:null,sacrificedXP:[],groupProc:new Set(),wave:s.wave,startIds:s.units.map(u=>u.id),startRoles:s.units.map(u=>u.role),fallen:0};
+ b.signal=!!s.gear?.includes("signal");
+ if(s.gear?.includes("shield"))for(const ally of b.units)if([1,6,8].includes(ally.role))ally.shield=Math.round(ally.max*.20);
  let scare=b.facilities.find(f=>f.type===1);if(scare){let hp=decoyHP(s,scare.lv),pos=decoyPlacement(s);b.units.push({id:-1,role:0,name:"稻草人",hp,max:hp,atk:0,range:0,cd:99,speed:0,color:"#d7a855",x:pos.x,y:pos.y,dead:false,shield:0,decoy:true})}
- WAVES[s.wave-1].batches.forEach((batch,j)=>{let offset=0;for(let i=0;i<batch.length;i+=2)for(let k=0;k<batch[i+1];k++){b.queue.push({at:j*([4,6,7,8,9].includes(s.wave)?4:5)+offset*.36,type:batch[i],y:.5+randInt(s,4)});offset++}});
+ waveFor(s).batches.forEach((batch,j)=>{let offset=0;for(let i=0;i<batch.length;i+=2)for(let k=0;k<batch[i+1];k++){b.queue.push({at:j*([4,6,7,8,9].includes(s.wave)?4:5)+offset*.36,type:batch[i],y:s.trainingRun?1.25+.34*(offset%3):.5+randInt(s,4)});offset++}});
  b.queue.sort((a,b)=>a.at-b.at);s.phase="battle";return b
 }
 const living=(arr)=>arr.filter(x=>!x.dead&&x.hp>0);
@@ -356,7 +410,9 @@ function hit(s,b,target,raw,origin=null){
     target.dodged=true;effect(b,"heal",target.x,target.y,{target:target.id,text:"卸力"});raw*=.50
    }
    if(origin?.kind==="final")raw*=1+.20*(origin.pressure||0);
- let armor=Math.max(0,(target.armor||0)-(target.shatterUntil>b.t?.15:target.armorUntil>b.t?.1:0)-(target.supplyArmorUntil>b.t?.15:0)),reduction=target.side!=="enemy"&&target.role===1?.08:0;
+ if(b.signal&&origin?.role&&target.id===b.focus?.id&&b.focus.until>b.t)raw*=1.15;
+ const pierce=origin?.role&&(target.elite||target.boss)&&s.gear?.includes("breach")?.12:0;
+ let armor=Math.max(0,(target.armor||0)-pierce-(target.shatterUntil>b.t?.15:target.armorUntil>b.t?.1:0)-(target.supplyArmorUntil>b.t?.15:0)),reduction=target.side!=="enemy"&&target.role===1?.08:0;
  if(target.side!=="enemy"&&!target.decoy&&b.units.some(u=>u.role===1&&u.lv===5&&!u.dead&&distance(u,target)<=2))reduction=Math.max(reduction,.1);
  if(target.side!=="enemy"&&!target.decoy)reduction=Math.min(.35,1-(1-reduction)*(1-(target.guard||0)));
  if(target.side==="enemy"&&target.freezeUntil>b.t&&target.exposedFreeze)raw*=1.15;if(target.side==="enemy"&&target.iceExposedUntil>b.t&&origin?.role&&origin.role!==3)raw*=origin.role===4?1.30:1.15;let n=Math.max(1,Math.round(raw*(1-armor)*(1-reduction))),barrier=target.kind==="final"&&origin?.role===4&&(target.shield||0)>0,shield=Math.min(target.shield||0,barrier?Math.round(n*1.6):n);
@@ -368,12 +424,15 @@ function hit(s,b,target,raw,origin=null){
  if(barrier){b.counters.barrier+=shield;if(target.shield<=0){event(b,"炮手击破骰神护盾！","good");effect(b,"burst",target.x,target.y,{r:1.3,color:"#f5dc9a",dur:.65})}}
  if(target.hp>0&&target.kind==="blue"&&target.healCast&&[3,6].includes(origin?.role)){target.healCast=null;target.nextSkill=b.t+5;target.attackTarget=null;b.counters.interrupt++;event(b,origin.name+" · 打断双子治疗","good");effect(b,"heal",target.x,target.y,{text:"断疗！"});b.effects=b.effects.filter(e=>!(e.castId===target.id))}
  if(target.hp>0&&target.kind==="final"&&target.slam&&!target.slam.chilled&&origin?.role===3){target.slam.chilled=true;b.counters.chill++;event(b,"冰法 · 陨石威力降低25%","good");effect(b,"heal",target.x,target.y,{text:"霜蚀！"})}if(target.side==="enemy"){b.damage+=effective;if(origin&&origin.side!=="enemy"&&typeof origin.damage==="number")origin.damage+=effective}else{target.taken=(target.taken||0)+effective;}
- effect(b,"damage",target.x,target.y,{target:target.id,text:hpLoss>0?Math.round(hpLoss):"护盾 "+Math.round(shield),enemy:target.side==="enemy"});if(origin)effect(b,"hit",origin.x,origin.y,{source:origin.id,target:target.id,role:origin.role,tx:target.x,ty:target.y,color:origin.color||"#ffc574"});
+ effect(b,"damage",target.x,target.y,{target:target.id,text:hpLoss>0?Math.round(hpLoss):"护盾 "+Math.round(shield),enemy:target.side==="enemy"});if(origin&&origin.role!==4)effect(b,"hit",origin.x,origin.y,{source:origin.id,target:target.id,role:origin.role,tx:target.x,ty:target.y,color:origin.color||"#ffc574"});
  if(target.hp<=0){if(target.role===1&&target.lv===5&&!target.saved){target.hp=1;target.invuln=b.t+1.5;target.saved=true}else death(s,b,target)}
  if(!target.dead&&target.role===1&&target.lv>=3&&origin?.side==="enemy"&&!origin.dead&&origin.range<1&&(!target.reflectAt||target.reflectAt<=b.t)){target.reflectAt=b.t+2;hit(s,b,origin,Math.min(10,Math.round((n-shield)*.2)))}
 }
 function heal(b,u,n,shield=false,origin=null){if(!u||u.dead)return;if(b.pressure&&origin?.role===5)n*=.75;let old=u.hp;u.hp=Math.min(u.max,u.hp+n);if(shield&&old+n>u.max)u.shield=Math.max(u.shield||0,Math.min(u.max*.2,(u.shield||0)+old+n-u.max));if(u.hp>old){b.healing+=u.hp-old;if(origin)origin.healed=(origin.healed||0)+u.hp-old;effect(b,"heal",u.x,u.y,{target:u.id,source:origin?.id,text:"+"+Math.round(u.hp-old)})}}
-export function enemyStats(s,type){let cfg=ENEMIES[type],diff=DIFFICULTIES[s.difficulty]||DIFFICULTIES.standard,mod=s.wave>=4&&["night","veteran"].includes(s.difficulty),press=[4,6,7,8,9].includes(s.wave)&&!cfg.boss&&type!=="bomb",scale=(mod?diff.hp:1)*(press?([8,9].includes(s.wave)?1.08:1.12):1),as=(mod?diff.atk:1)*(press?1.10:1);return {...cfg,speed:omen(s)==="疾行"?cfg.speed*1.25:cfg.speed,hp:Math.round(cfg.hp*scale),atk:Math.round(cfg.atk*as)}}
+export function enemyStats(s,type){let cfg=ENEMIES[type],diff=DIFFICULTIES[s.difficulty]||DIFFICULTIES.standard,mod=s.wave>=4&&["night","veteran"].includes(s.difficulty),press=[4,6,7,8,9].includes(s.wave)&&!cfg.boss&&type!=="bomb",scale=(mod?diff.hp:1)*(press?([8,9].includes(s.wave)?1.08:1.12):1),as=(mod?diff.atk:1)*(press?1.10:1);const depth=Math.max(0,s.wave-15);
+ scale*=1+depth*(cfg.boss?.035:.073);
+ as*=1+depth*(cfg.boss?.019:.036);
+ return {...cfg,speed:omen(s)==="疾行"?cfg.speed*1.25:cfg.speed,hp:Math.round(cfg.hp*scale),atk:Math.round(cfg.atk*as)}}
 function spawn(s,b,q){let cfg=enemyStats(s,q.type);
  let max=cfg.hp;let e={...cfg,kind:q.type,id:"e"+b.nextEnemy++,side:"enemy",spawnAt:b.t,max,hp:max,x:q.x??12.5,y:q.y,next:b.t+cfg.cd,slows:{},freezeUntil:0,freezeResist:0,armorUntil:0,dead:false,nextSlam:Math.max(7,b.t+1.5),nextSkill:b.t+5,summonCount:0,skillCount:0,healCount:0,phase2:false};b.enemies.push(e);if(e.boss)event(b,e.name+" 登场","warn");return e
 }
@@ -381,7 +440,7 @@ export function focusFire(b,id){
  if(!b||b.done||b.t<(b.focus?.ready||0))return false;
  const enemy=b.enemies.find(e=>e.id===id&&!e.dead&&e.hp>0);
  if(!enemy)return false;
- b.focus={id,until:b.t+5,ready:b.t+12};
+ b.focus={id,until:b.t+5,ready:b.t+(b.signal?8:12)};
  event(b,"集火 · "+enemy.name,"good");
  return true
 }
@@ -397,7 +456,10 @@ function pickEnemy(u,list,b,s){
  if(u.role===4){let t=inRange.find(e=>e.kind==="final"&&e.shield>0)||inRange.find(e=>e.kind==="boss"&&e.slam&&!e.slam.frostWeakened&&e.iceExposedUntil>b.t);if(t)return t}
  if(u.role===6){let t=list.find(e=>e.kind==="blue"&&distance(u,e)<=6);if(t)return t}
  if(u.role===2&&inRange.length){let urgent=inRange.filter(e=>e.x<3&&!e.boss);return (urgent.length?urgent:inRange).reduce((x,y)=>x.hp/x.max<y.hp/y.max?x:y)}
- if(u.role===4){let hard=inRange.filter(e=>["armor","eliteArmor"].includes(e.kind)||e.boss);if(hard.length){let marked=hard.filter(e=>e.iceExposedUntil>b.t);return nearest(u,marked.length?marked:hard)}let marked=inRange.filter(e=>e.iceExposedUntil>b.t);if(marked.length)return nearest(u,marked)}
+ if(u.role===4){let hard=inRange.filter(e=>["armor","eliteArmor"].includes(e.kind)||e.boss);if(hard.length){let marked=hard.filter(e=>e.iceExposedUntil>b.t);return nearest(u,marked.length?marked:hard)}let marked=inRange.filter(e=>e.iceExposedUntil>b.t);if(marked.length)return nearest(u,marked);
+  const r=AMMO[s.ammo||"he"].radius;
+  if(inRange.length>1)return inRange.map(e=>({e,score:list.reduce((n,v)=>n+Math.max(0,1-distance(e,v)/r),0)-distance(u,e)*.06})).sort((a,b)=>b.score-a.score)[0].e
+ }
  if(u.role===6){let back=list.filter(e=>["shooter","eliteShooter","mother","blue"].includes(e.kind)&&distance(u,e)<=6);if(back.length)return nearest(u,back)}
  return nearest(u,inRange.length?inRange:list)
 }
@@ -469,9 +531,52 @@ export function witchSacrifice(s,b,id,stat){
 function ready(u,target,t,cd){u.period=cd;if(u.attackTarget!==target.id){u.attackTarget=target.id;if(!u.engaged){u.engaged=true;u.next=Math.max(u.next,t+cd*.95);return false}}if(t+1e-8<u.next)return false;u.next=t+cd;return true}
 function forget(u){u.attackTarget=null}
 function separate(units,dt){for(let i=0;i<units.length;i++)for(let j=i+1;j<units.length;j++){let a=units[i],b=units[j];if(a.dead||b.dead||a.decoy||b.decoy)continue;let dx=a.x-b.x,dy=a.y-b.y,d=Math.hypot(dx,dy);if(d>=.43)continue;let push=Math.min(.10,dt*.9)*(1-d/.43);if(d<.005){dy=(a.id<b.id?1:-1);dx=0;d=1}if(push>0){a.y=clamp(a.y+dy/d*push,.35,3.65);b.y=clamp(b.y-dy/d*push,.35,3.65);a.x=clamp(a.x+dx/d*push,.45,12.45);b.x=clamp(b.x-dx/d*push,.45,12.45)}}}
+// The flight is simulation state. IDs keep queued shots valid across a save roundtrip.
+function fireShell(s,b,u,t,raw){
+ const key=s.ammo||"he",ammo=AMMO[key];
+ const dur=.05*Math.round(5+Math.min(5,distance(u,t)*1.5));
+ const shot={key,source:u.id,target:t.id,at:b.t,dur,x:u.x,y:u.y,tx:t.x,ty:t.y,raw,
+  r:ammo.radius,color:ammo.color,volley:b.blessing?.soul==="volley"&&b.blessing.value&&u.strikes%4===0};
+ (b.shells??=[]).push(shot);
+ effect(b,"launch",u.x,u.y,{source:u.id,target:t.id,dur});
+ b.counters.fired=(b.counters.fired||0)+1
+}
+function advanceShells(s,b){
+ if(!b.shells?.length)return;
+ b.shells=b.shells.filter(q=>{
+  const u=b.units.find(a=>a.id===q.source);
+  if(!u)return false;
+  const t=b.enemies.find(a=>a.id===q.target&&!a.dead);
+  // Track a live target, then retain its last location if it dies in flight.
+  if(t){q.tx=t.x;q.ty=t.y}
+  if(b.t+1e-7<q.at+q.dur)return true;
+  const ammo=AMMO[q.key],point={x:q.tx,y:q.ty},enemies=living(b.enemies);
+  const inside=enemies.map(e=>({e,d:distance(e,point)})).filter(v=>v.d<=q.r+1e-8);
+  const ids=inside.map(v=>v.e.id);
+  effect(b,"impact",point.x,point.y,{source:q.source,key:q.key,target:t?.id,ids,r:q.r,color:q.color,dur:.58});
+  b.counters.splash=(b.counters.splash||0)+inside.filter(v=>v.e!==t).length;
+  b.counters.bestBlast=Math.max(b.counters.bestBlast||0,inside.length);
+  for(const {e,d} of inside){
+   const wave=1-d/q.r;
+   const strength=e===t?ammo.power:ammo.splash*(.35+.65*wave);
+   hit(s,b,e,q.raw*strength,u);
+   if(q.key==="frost"&&!e.dead)slow(e,"shell",.30,b.t+2)
+  }
+  let raw=q.raw*ammo.power;
+  if(q.volley){
+   const other=nearest(point,enemies.filter(e=>!e.dead&&e!==t&&distance(e,point)<=2.4));
+   if(other){triggerSoul(b,u);hit(s,b,other,u.atk*b.blessing.value/100,u)}
+  }
+  if(t&&t.iceExposedUntil>b.t){shatter(b,t);if(!(b.frostSpreadAt>b.t)){let near=nearest(t,enemies.filter(e=>e!==t&&!e.dead&&!e.boss&&e.kind!=="bomb"&&distance(e,t)<=1.25));if(near){effect(b,"burst",near.x,near.y,{label:"霜火扩散",color:"#8be4ff",dur:.55,r:1.1});shatter(b,near);hit(s,b,near,raw*.85,u);b.frostSpreadAt=b.t+3}}if(!(b.frostCoverAt>b.t)){let front=nearest(t,living(b.units).filter(a=>[1,8].includes(a.role)&&distance(a,t)<=2.25));if(front&&(front.shield||0)<front.max*.25){let grant=Math.min(front.max*(s.badges.includes("T04")?.15:.10),front.max*.25-(front.shield||0));front.shield=(front.shield||0)+grant;b.frostCoverAt=b.t+3;b.counters.frostCover=(b.counters.frostCover||0)+grant;effect(b,"heal",front.x,front.y,{text:"冻裂护盾"})}}}
+  if(t&&s.badges.includes("T04")&&t.iceExposedUntil>b.t&&!(b.frostfireAt>b.t)){b.frostfireAt=b.t+3;b.counters.frostfire=(b.counters.frostfire||0)+1;for(let e of [t,...enemies.filter(e=>e!==t&&!e.dead&&distance(e,t)<=1.1).sort((a,b)=>distance(a,t)-distance(b,t)).slice(0,2)]){hit(s,b,e,raw*.70,u);shatter(b,e)}effect(b,"burst",t.x,t.y,{r:1.1,color:"#a3d8e6",dur:.45});event(b,"霜火共鸣 · 连携炮击","good")}
+  if(t&&u.lv===5)t.armorUntil=b.t+4;
+  return false
+ })
+}
 export function step(s,b,dt=.05){
  if(!b||b.done||s.phase!=="battle"||b.wave!==s.wave||dt<=0)return;b.t+=dt;
  while(b.queue[0]?.at<=b.t)spawn(s,b,b.queue.shift());
+ advanceShells(s,b);
  let enemies=living(b.enemies),units=living(b.units);
  autoSupply(s,b);enemies=living(b.enemies);
  for(let i=0;i<b.facilities.length;i++){let f=b.facilities[i];if(b.auto&&f.charge){
@@ -508,6 +613,7 @@ export function step(s,b,dt=.05){
    }}if(u.role===6&&u.lv>=3&&rng(s)<.25)raw*=1.6;
   if(u.role===4&&(["armor","eliteArmor"].includes(t.kind)||t.boss&&u.lv>=3))raw*=u.lv>=3?1.40:1.25;
 
+  if(u.role===4){fireShell(s,b,u,t,raw);continue}
   if(u.role===1&&u.strikes%3===0&&units.some(a=>a.role===5&&!a.dead)){
     const nearby=enemies.filter(a=>a!==t&&!a.dead&&!a.boss&&distance(a,u)<=1.45).sort((a,c)=>distance(a,u)-distance(c,u)).slice(0,2);
     if(nearby.length)effect(b,"burst",u.x,u.y,{label:"盾震",r:1.45,color:"#71cdd2",dur:.34});
@@ -519,9 +625,6 @@ export function step(s,b,dt=.05){
    if(other){triggerSoul(b,u);hit(s,b,other,u.atk*b.blessing.value/100,u)}
   }
   if(u.role===3){slow(t,"ice",t.kind==="bomb"?.45:.30,b.t+1.5);t.iceExposedUntil=b.t+(s.badges.includes("T04")?3:2.5);if(u.lv>=3&&!t.boss&&t.freezeResist<=b.t&&rng(s)<.25){const dur=t.elite?.4:.8;t.freezeUntil=b.t+dur;t.freezeResist=b.t+dur+2;t.exposedFreeze=u.lv===5}if(u.lv===5)for(let e of enemies)if(e!==t&&distance(e,t)<=.65)hit(s,b,e,raw*.5,u)}
-  if(u.role===4&&t.iceExposedUntil>b.t){shatter(b,t);if(!(b.frostSpreadAt>b.t)){let near=nearest(t,enemies.filter(e=>e!==t&&!e.dead&&!e.boss&&e.kind!=="bomb"&&distance(e,t)<=1.25));if(near){effect(b,"burst",near.x,near.y,{label:"霜火扩散",color:"#8be4ff",dur:.55,r:1.1});shatter(b,near);hit(s,b,near,raw*.85,u);b.frostSpreadAt=b.t+3}}if(!(b.frostCoverAt>b.t)){let front=nearest(t,living(b.units).filter(a=>[1,8].includes(a.role)&&distance(a,t)<=2.25));if(front&&(front.shield||0)<front.max*.25){let grant=Math.min(front.max*(s.badges.includes("T04")?.15:.10),front.max*.25-(front.shield||0));front.shield=(front.shield||0)+grant;b.frostCoverAt=b.t+3;b.counters.frostCover=(b.counters.frostCover||0)+grant;effect(b,"heal",front.x,front.y,{text:"冻裂护盾"})}}}
-  if(u.role===4&&s.badges.includes("T04")&&t.iceExposedUntil>b.t&&!(b.frostfireAt>b.t)){b.frostfireAt=b.t+3;b.counters.frostfire=(b.counters.frostfire||0)+1;for(let e of [t,...enemies.filter(e=>e!==t&&!e.dead&&distance(e,t)<=1.1).sort((a,b)=>distance(a,t)-distance(b,t)).slice(0,2)]){hit(s,b,e,raw*.70,u);shatter(b,e)}effect(b,"burst",t.x,t.y,{r:1.1,color:"#a3d8e6",dur:.45});event(b,"霜火共鸣 · 连携炮击","good")}
-  if(u.role===4){for(let e of enemies.filter(e=>e!==t&&!e.dead&&distance(e,t)<=.8).sort((a,b)=>distance(a,t)-distance(b,t)).slice(0,3))hit(s,b,e,raw*.50,u);if(u.lv===5)t.armorUntil=b.t+4;effect(b,"burst",t.x,t.y,{r:.8,color:"#edb463",dur:.35})}
   if(u.role===2&&u.lv>=3&&u.strikes%3===0){let rest=enemies.filter(e=>e!==t&&distance(t,e)<=1.4).slice(0,u.lv===5?2:1);for(let e of rest)hit(s,b,e,raw*(u.lv===5?.6:.5),u)}
   if(u.role===7){let lt=t,m=u.lv===5?.82:.75,seen=new Set([t.id]),reach=u.lv>=3?1.55:1.3,baseReach=reach;if(straight){reach*=1.25}for(let i=0;i<(u.lv>=3?3:2);i++){let e=nearest(lt,enemies.filter(e=>!seen.has(e.id)&&!e.dead&&distance(e,lt)<=reach));if(!e)break;if(distance(e,lt)>baseReach+1e-8)b.counters.straightLink=(b.counters.straightLink||0)+1;seen.add(e.id);hit(s,b,e,raw*m,u);m*=u.lv===5?.82:.75;lt=e}slow(t,"chain",.2,b.t+.8)}
   if(u.role===8&&u.skillNext<=b.t){u.skillNext=b.t+(u.lv===5?5.5:6);let reach=u.lv>=3?1.5:1.3;for(let e of enemies)if(distance(e,u)<=reach){hit(s,b,e,raw*(u.lv===5?1.55:u.lv>=3?1.45:1.3),u);slow(e,"roar",.2,b.t+1)}effect(b,"burst",u.x,u.y,{r:reach,color:"#e8cb82",dur:.4})}
@@ -575,6 +678,6 @@ export function step(s,b,dt=.05){
 }
 export function finishBattle(s,b){
  if(!b?.done||b.committed||s.phase!=="battle"||b.wave!==s.wave)return false;b.committed=true;s.base=b.base;s.kills+=b.killed;let summary={won:b.win,wave:s.wave,time:b.t,kills:b.killed,leaks:b.leaks,fallen:b.fallen||0,interest:0,income:0,bonus:0,repair:0,orderVoucher:0,xp:[],damage:Math.round(b.damage),healing:Math.round(b.healing),baseLoss:b.baseLoss,supplyUsed:b.supplyUsed,supplyName:b.supplyName,ritual:{...ritualInfo(s)},drill:b.drill||null,counters:{...b.counters},mvp:[...b.units].filter(u=>!u.decoy).sort((a,b)=>(b.damage||0)+(b.healed||0)-(a.damage||0)-(a.healed||0)).slice(0,1).map(u=>({name:u.name,damage:Math.round(u.damage||0),heal:Math.round(u.healed||0)}))};
- if(b.win&&s.wave<MAX_WAVE){let interest=b.openingGold>=30?2:b.openingGold>=15?1:0;summary.interest=interest;summary.income=5;summary.bonus=s.wave===5?8:s.wave===10?12:0;summary.repair=summary.bonus?Math.min(2,20-s.base):0;s.base+=summary.repair;if(summary.bonus){summary.orderVoucher=1;s.orderVouchers=Math.min(2,(s.orderVouchers||0)+1)}gain(s,5+interest+summary.bonus);let counts={};for(let role of b.startRoles||b.units.map(u=>u.role))if(role>=1&&role<=8)counts[role]=(counts[role]||0)+1;for(let [r,n] of Object.entries(counts)){let prev=s.xp[r]||0;s.xp[r]=Math.min(roleLevels(+r).at(-1),prev+Math.min(n,2));summary.xp.push([+r,s.xp[r]-prev])}for(let [r,n] of b.sacrificedXP)s.xp[r]=Math.min(15,(s.xp[r]||0)+n);s.units.forEach(u=>u.fought=true);s.phase="result"}else{s.phase="end"}
+ if(!s.trainingRun&&b.win&&s.wave<campaignLength(s)){let interest=b.openingGold>=30?2:b.openingGold>=15?1:0;summary.interest=interest;summary.income=5;summary.bonus=s.wave===5?8:s.wave===10?12:s.wave>=15&&s.wave%5===0?10:0;summary.repair=summary.bonus?Math.min(2,20-s.base):0;s.base+=summary.repair;if(summary.bonus){summary.orderVoucher=1;s.orderVouchers=Math.min(2,(s.orderVouchers||0)+1)}gain(s,5+interest+summary.bonus);let counts={};for(let role of b.startRoles||b.units.map(u=>u.role))if(role>=1&&role<=8)counts[role]=(counts[role]||0)+1;for(let [r,n] of Object.entries(counts)){let prev=s.xp[r]||0;s.xp[r]=Math.min(roleLevels(+r).at(-1),prev+Math.min(n,2));summary.xp.push([+r,s.xp[r]-prev])}for(let [r,n] of b.sacrificedXP)s.xp[r]=Math.min(15,(s.xp[r]||0)+n);s.units.forEach(u=>u.fought=true);s.phase="result"}else{s.phase="end"}
  s.drill=null;s.log.push(summary);s.result=summary;return true
 }

@@ -1,12 +1,18 @@
-# 骰堡守夜 · Dice Bastion 1.4
+# 骰堡守夜 · Dice Bastion 1.5
 
-用五颗骰子招募守军，在六列四行的阵地上守住十五波进攻。每轮可以重投、锁骰、购买刻印和调整站位。投出顺子能招募雷电先锋或五虎统领。第 5、10、15 波有首领战。
+用五颗骰子招募守军，在六列四行的阵地上守住 5 至 30 波进攻。每轮可以重投、锁骰、购买刻印和调整站位。投出顺子能招募雷电先锋或五虎统领。每 5 波有一场首领战。首次游玩可先点「新手实战教学」，不会覆盖原有存档。
 
-![指挥官选择界面](docs/title.png)
+![战役选择界面](docs/title.png)
+
+[1.5 战役、弹药、教学与测试指南](docs/campaign-1.5.md)
+
+选择 5、10、15、20、25 或 30 波开局。第 16 波起开启远征工坊。炮手战前可切换榴弹、穿甲弹和霜弹，悬停棋子看射程。
+
+![射程与炮手弹药](docs/range.png)
 
 [v1.4 试玩评估与构筑测试](docs/assessment-1.4.md) · [动画、美术与重建方法](docs/art.md) · [查看 1.1 玩法评估与测试结果](docs/assessment.md)
 
-![双子战](docs/battle.png)
+![双王终夜](docs/battle.png)
 ![夜市](docs/shop.png)
 
 ![六座城防设施](docs/buildings.png)
@@ -15,7 +21,7 @@
 
 1. 安装 Godot 4.8 标准版和 Node.js 24。Windows 也可以把 Node 可执行文件放在项目内的 `bin/node.exe`。
 2. 在 Godot 项目管理器中导入 `project.godot`，按 F5 运行。需要系统提供中文字体，例如微软雅黑或思源黑体。
-3. 从五名指挥官中选择一位，点击难度按钮轮换征战、险境与永夜。首次游玩可选大匠师，第一座设施免费升至二级。
+3. 从五名指挥官中选择一位，选择难度征战、险境与永夜。首次游玩可选大匠师，第一座设施免费升至二级。
 
 无需 npm install、联网或账号。已验证 Windows x64。此版本依赖本地子进程，无法直接导出为浏览器页面。
 
@@ -62,7 +68,7 @@ foreach ($mode in "standard","veteran","night") {
 | main.tscn、main.gd | Godot 场景、绘制、操作、特效、音效和战役测试 |
 | art/ | 34 张透明立绘。1–8 为基础与顺子职业，9–20 为精英和霸主，21–29 为敌军，30–33 为特性指挥官，34 为稻草人 |
 | atlas/、realm/ | 37 张角色图集、月夜城墙战场、六座城防设施 |
-| engine.mjs | 基于 v7.9 的 1.4 规则，包含骰面、商店、成长、敌军、首领和 0.05 秒战斗步进 |
+| engine.mjs | 基于 v7.9 的 1.5 规则，包含骰面、商店、成长、敌军、首领和 0.05 秒战斗步进 |
 | rules.gd、bridge.mjs | 通过本机标准输入输出交换指令与状态，存档由规则进程写入 |
 | tests/regression.mjs | v7.9 的 25 项规则回归测试 |
 | motion.gd | 屏幕位移、避让、面朝方向和步态 |
@@ -72,12 +78,13 @@ foreach ($mode in "standard","veteran","night") {
 
 ## 验证和打包
 
-在项目根目录依次运行 `node tests/regression.mjs`、`node tests/combat.mjs`、`node tests/night.mjs` 和 `node tests/ritual.mjs`。GitHub Actions 在推送或拉取请求时运行这些测试。
+在项目根目录依次运行 `node tests/regression.mjs`、`node tests/combat.mjs`、`node tests/night.mjs`、`node tests/ritual.mjs` 和 `node tests/campaign.mjs`。GitHub Actions 在推送或拉取请求时运行这些测试。
 
 如需复测完整战役，请在项目外建立空目录，然后执行以下命令。将路径改为本机路径，Godot 需要先完成资源导入。测试使用单独的 check.json 存档。固定种子通关只用于验证流程。
 
 ```powershell
 godot --path . -- --verify=C:/temp/dice-test --campaign
+godot --path . -- --verify=C:/temp/dice-test --lesson --campaign --long
 ```
 
 Windows 发布时，使用与 Godot 版本一致的导出模板和 Windows Desktop 预设。将导出的 exe、pck、根目录的 bridge.mjs 和 engine.mjs 放在同一目录。在该目录的 bin 子目录放入 Windows x64 的 node.exe，附带 Node.js 和 Godot 许可及版权声明。完整压缩此目录，解压后运行 DiceBastion.exe。

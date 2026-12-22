@@ -16,3 +16,4 @@ jobs:
       - run: node tests/combat.mjs
       - run: node tests/night.mjs
       - run: node tests/ritual.mjs
+      - run: node tests/campaign.mjs
