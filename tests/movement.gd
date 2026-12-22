@@ -27,7 +27,7 @@ func _init():
 	model.reset()
 	var crowd=[{"id":"boss","kind":"boss","boss":true,"x":9.0,"y":1.6}]
 	for i in 5:
-		crowd.append({"id":i,"role":[1,1,6,6,8][i],"x":8.5,"y":1.6,"aim":"boss"})
+		crowd.append({"id":i,"role":float([1,1,6,6,8][i]),"x":8.5,"y":1.6,"aim":"boss"})
 	for tick in 40:
 		model.snapshot({"actors":crowd,"effects":[],"t":tick*.05})
 		for j in 3:model.advance(1.0/60)
@@ -38,5 +38,10 @@ func _init():
 				printerr("Crowded melee ",i," ",j)
 				quit(1)
 				return
-	print("PASS five attackers surrounding one boss")
+	for i in 5:
+		if model.tracks[i].pos.distance_to(model.tracks["boss"].pos)>112:
+			printerr("Melee outside reach ",i)
+			quit(1)
+			return
+	print("PASS five attackers with JSON numeric roles surrounding one boss")
 	quit()

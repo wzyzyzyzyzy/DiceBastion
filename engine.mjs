@@ -1,5 +1,5 @@
 export const RULES_REVISION=79, MAX_WAVE=15, ENGRAVE_LIMIT=8;
-export const TRAIN_BONUS=.10, TRAIN_LIMIT=3, TRAIN_COST=6, MARK_BONUS=.30, RITUAL_CAP=8, RITUAL_ATK=.03, RITUAL_HP=.04, RITUAL_COST=3, RITUAL_LATE_COST=4;
+export const TRAIN_BONUS=.10, TRAIN_LIMIT=3, TRAIN_COST=6, MARK_BONUS=.30, RITUAL_COST=3, RITUAL_LATE_COST=4;
 export const ESSENCE={atk:{name:"力量",label:"攻击 / 治疗",rate:3,color:"#e89b83"},hp:{name:"生命",label:"最大生命",rate:4,color:"#9acb94"},haste:{name:"迅捷",label:"攻击 / 治疗频率",rate:2.5,color:"#e7c36c"},guard:{name:"坚韧",label:"伤害减免",rate:2.5,color:"#99c3ee"}};
 export const ROLE_ESSENCE={1:["hp","guard"],2:["atk","haste"],3:["haste","guard"],4:["atk","hp"],5:["hp","haste"],6:["haste","atk"],7:["haste","atk"],8:["guard","hp"]};
 export const essenceChoices=units=>[...new Set(units.flatMap(u=>ROLE_ESSENCE[u.role]||[]))];
@@ -104,11 +104,38 @@ export function migrateProgress(s){let xp=s.xp??={};for(let r=1;r<=8;r++)if(!Num
  if(s.version<77&&s.shop?.includes("I07")){if(s.shop[s.lockedShop]==="I07")s.lockedShop=-1;s.shop=s.shop.map(id=>id==="I07"?(["I01","I02","I03","I04"].find(k=>!s.shop.includes(k))||null):id)}return s}
 export function stats(s,id,hand="single",sub=false,marks=[]){
  const r=ROLES[id],l=getXP(s,id);let m=1+.10*(l-1);
- const sh=sub?[.55,.55]:shapes[hand]||[1,1];let am=Math.min(.60,marks.filter(x=>x==="atk").length*MARK_BONUS),hm=Math.min(.60,marks.filter(x=>x==="hp").length*MARK_BONUS),tr=s.training?.[id]||{atk:0,hp:0},ritual=s.ritual||{atk:0,hp:0},drill=s.drill||{atk:0,hp:0};
+ const sh=sub?[.55,.55]:shapes[hand]||[1,1];let am=Math.min(.60,marks.filter(x=>x==="atk").length*MARK_BONUS),hm=Math.min(.60,marks.filter(x=>x==="hp").length*MARK_BONUS),tr=s.training?.[id]||{atk:0,hp:0},ritual=ritualInfo(s).pcts,drill=s.drill||{atk:0,hp:0};
  const badge=s.badges?.includes("T01")&&["single","pair","two"].includes(hand)&&!sub?1.20:1,king=s.badges?.includes("T03")&&hand==="four"?1.10:1;
- return {...r,hp:Math.round(r.hp*m*sh[0]*badge*(1+hm+TRAIN_BONUS*tr.hp+RITUAL_HP*(ritual.hp||0)+(drill.hp||0)/100)),atk:Math.round(r.atk*m*sh[1]*badge*king*(1+am+TRAIN_BONUS*tr.atk+RITUAL_ATK*(ritual.atk||0)+(drill.atk||0)/100)),lv:l,haste:(ritual.haste||0)*ESSENCE.haste.rate/100+Math.min(.24,marks.filter(x=>x==="haste").length*.12),guard:(ritual.guard||0)*ESSENCE.guard.rate/100}
+ return {...r,hp:Math.round(r.hp*m*sh[0]*badge*(1+hm+TRAIN_BONUS*tr.hp+ritual.hp/100+(drill.hp||0)/100)),atk:Math.round(r.atk*m*sh[1]*badge*king*(1+am+TRAIN_BONUS*tr.atk+ritual.atk/100+(drill.atk||0)/100)),lv:l,haste:ritual.haste/100+Math.min(.24,marks.filter(x=>x==="haste").length*.12),guard:ritual.guard/100}
 }
-export function ritualInfo(s){let v=s.ritual||{},points=Object.keys(ESSENCE).reduce((n,k)=>n+(v[k]||0),0),pcts=Object.fromEntries(Object.entries(ESSENCE).map(([k,e])=>[k,(v[k]||0)*e.rate]));return {points,atkPct:pcts.atk,hpPct:pcts.hp,hastePct:pcts.haste,guardPct:pcts.guard,pcts,remaining:Math.max(0,RITUAL_CAP-points)}}
+// Preserve every legacy point. Beyond eight in ONE attribute, taper the marginal return.
+function blessing(k,n){
+ const extra=Math.max(0,n-8);
+ return +(ESSENCE[k].rate*(Math.min(n,8)+6*extra/(extra+10))).toFixed(2)
+}
+export const SOULS={
+ volley:{name:"连弩",color:"#f6c474",values:[50,70,90]},
+ refuge:{name:"壁垒",color:"#72dafa",values:[12,18,24]},
+ reaper:{name:"追猎",color:"#ec92b9",values:[18,28,38]}
+};
+export function ritualInfo(s){
+ const v=s.ritual||{},points=Object.keys(ESSENCE).reduce((n,k)=>n+(v[k]||0),0);
+ const pcts=Object.fromEntries(Object.keys(ESSENCE).map(k=>[k,blessing(k,v[k]||0)]));
+ const rank=[3,6,10].filter(n=>points>=n).length;
+ const soul=Object.hasOwn(SOULS,s.soul)?s.soul:"volley";
+ return {points,atkPct:pcts.atk,hpPct:pcts.hp,hastePct:pcts.haste,guardPct:pcts.guard,pcts,rank,soul,
+  value:rank?SOULS[soul].values[rank-1]:0}
+}
+export function setSoul(s,key){
+ if(!["roll","form"].includes(s.phase)||!Object.hasOwn(SOULS,key)||!ritualInfo(s).rank)return false;
+ s.soul=key;return true
+}
+function triggerSoul(b,actor){
+ b.procs++;
+ const soul=SOULS[b.blessing.soul];
+ effect(b,"sigil",actor.x,actor.y,{target:actor.id,color:soul.color,dur:.48,soul:b.blessing.soul});
+ if(b.procs===1)event(b,soul.name+" · 战魂触发","good")
+}
 export function goldBonus(s){return Math.min(6,s.dice.filter(d=>d.mark==="gold").length*3)}
 export function newGame(seed=(Math.random()*4294967295)>>>0,commander="standard",difficulty="standard"){
  seed=(Number(seed)>>>0)||1;if(!COMMANDERS[commander])commander="standard";
@@ -162,14 +189,19 @@ export function expand(s){let n=COSTS[s.pop+1];if(!["roll","form"].includes(s.ph
 export function emptyCell(s,role=1){const xs=[1,6,8].includes(role)?[4,5,3,2,1,0]:role===5?[1,0,2,3,4,5]:[2,1,3,0,4,5];for(const x of xs)for(const y of [1,2,0,3])if(!s.units.some(u=>!u.sub&&u.x===x&&u.y===y))return [x,y];return [2,1]}
 export function removeGroup(s,id){let u=s.units.find(x=>x.id===id);if(!u)return false;s.units=s.units.filter(x=>u.group?x.group!==u.group:x.id!==id);return true}
 function essenceQuote(s,hand,units=[],witch=false,reserve=false){
- let info=ritualInfo(s),raw=["three","four","full","big","small"].includes(hand)?2:1,points=Math.min(raw,info.remaining);
- let base=points*RITUAL_COST+(RITUAL_LATE_COST-RITUAL_COST)*(Math.max(0,info.points+points-4)-Math.max(0,info.points-4)),discount=reserve&&points>0&&units.some(u=>u.marks?.includes("ritual"))?Math.min(2,base):0;
- let cost=witch?0:base-discount,choices=essenceChoices(units),gains=Object.fromEntries(Object.entries(ESSENCE).map(([k,e])=>[k,e.rate*points]));
+ let info=ritualInfo(s),raw=["three","four","full","big","small"].includes(hand)?2:1,points=raw;
+ let base=0;
+ for(let i=0;i<points;i++){
+   const n=info.points+i;
+   base+=n>=8?2:n>=4?RITUAL_LATE_COST:RITUAL_COST
+ }
+ const discount=reserve&&units.some(u=>u.marks?.includes("ritual"))?Math.min(2,base):0;
+ let cost=witch?0:base-discount,choices=essenceChoices(units),gains=Object.fromEntries(Object.entries(ESSENCE).map(([k,e])=>[k,+(blessing(k,(s.ritual?.[k]||0)+points)-info.pcts[k]).toFixed(2)]));
  return {points,cost,discount,choices,gains,atkGain:gains.atk,hpGain:gains.hp,hasteGain:gains.haste,guardGain:gains.guard}
 }
 export function sacrificePreview(s,id,witch=false){
  let u=s.units.find(v=>v.id===id),members=u?s.units.filter(v=>u.group?v.group===u.group:v.id===id):[],eligiblePhase=witch?s.phase==="battle"&&s.commander==="witch"&&!s.witchUsed:["roll","form"].includes(s.phase),p=essenceQuote(s,u?.hand,members,witch);
- let reason=!u||u.sub?"请选择主将":!u.fought?"必须至少参加并结束过一波战斗":!eligiblePhase?"当前阶段不能献祭":s.ritualUsed?"本波已献祭一组":p.points<=0?"军团精华已满":s.gold<p.cost?"金币不足":"";
+ let reason=!u||u.sub?"请选择主将":!u.fought?"必须至少参加并结束过一波战斗":!eligiblePhase?"当前阶段不能献祭":s.ritualUsed?"本波已献祭一组":s.gold<p.cost?"金币不足":"";
  return {...p,eligible:!reason,reason,points:reason?0:p.points,groupSize:members.length}
 }
 function applyRitual(s,p,stat){stat??=p.choices[0];if(!p.eligible||!p.choices.includes(stat)||!pay(s,p.cost))return false;s.ritual??={};s.ritual[stat]=(s.ritual[stat]||0)+p.points;s.ritualUsed=true;s.ritualCount=(s.ritualCount||0)+1;s.ritualSpend=(s.ritualSpend||0)+p.cost;return true}
@@ -195,7 +227,7 @@ export function deployReserve(s,replace=[]){let q=s.reserve;if(s.phase!=="form"|
 export function drillFor(kind,units=[]){let n=DRILL_BONUS[kind]||0,bonus=n&&units.some(u=>u.marks?.includes("drill"))?2:0;return {atk:n+bonus,hp:Math.ceil(n*1.25)+bonus,bonus}}
 export function drillPreview(s){let q=s.reserve,p=drillFor(q?.kind,q?.units);return {eligible:s.phase==="form"&&!!q&&!s.drill&&!!s.units.length&&p.atk>0,...p}}
 export function drillReserve(s,stat){let p=drillPreview(s);if(!p.eligible||!["atk","hp"].includes(stat))return false;s.drill={atk:stat==="atk"?p.atk:0,hp:stat==="hp"?p.hp:0,hand:s.reserve.kind};s.reserve=null;return true}
-export function reserveSacrificePreview(s){let q=s.reserve,p=essenceQuote(s,q?.kind,q?.units||[],false,true),reason=s.phase!=="form"||!q?"没有候补棋子":s.wave<2?"第2波解锁":s.ritualUsed?"本波已献祭一组":!p.points?"军团精华已满":s.gold<p.cost?"金币不足":"";return {...p,eligible:!reason,reason}}
+export function reserveSacrificePreview(s){let q=s.reserve,p=essenceQuote(s,q?.kind,q?.units||[],false,true),reason=s.phase!=="form"||!q?"没有候补棋子":s.wave<2?"第2波解锁":s.ritualUsed?"本波已献祭一组":s.gold<p.cost?"金币不足":"";return {...p,eligible:!reason,reason}}
 export function sacrificeReserve(s,stat){let p=reserveSacrificePreview(s);if(!applyRitual(s,p,stat))return false;s.reserve=null;return true}
 export function settle(s,option,replace=[]){
  if(s.phase!=="roll"||!s.rolled)return false;
@@ -210,7 +242,7 @@ export function canEngrave(s,di,fi,id){
  if(id==="E04"&&s.dice.some(d=>d.faces.some(f=>f.value===0)))return false;return true;
 }
 export function engravingTargets(s,id){return s.dice.some((d,i)=>d.faces.some((f,j)=>canEngrave(s,i,j,id)))}
-export function itemAvailable(s,id){let item=ITEMS[id];if(!item||id==="I07")return false;if(item.type==="纹章"&&s.badges.includes(id))return false;if(item.type==="刻印"&&!engravingTargets(s,id))return false;if(id==="I06"&&s.wave>=MAX_WAVE)return false;if(id==="E05"&&ritualInfo(s).remaining===0)return false;return true}
+export function itemAvailable(s,id){let item=ITEMS[id];if(!item||id==="I07")return false;if(item.type==="纹章"&&s.badges.includes(id))return false;if(item.type==="刻印"&&!engravingTargets(s,id))return false;if(id==="I06"&&s.wave>=MAX_WAVE)return false;return true}
 export function shopCategory(id){return ITEMS[id]?.type==="单次"?"即时道具":ITEMS[id]?"构筑商品":"空槽"}
 export const SHOP_ORDERS={any:"综合补货",instant:"即时道具",engrave:"骰面刻印",badge:"职业纹章"};
 const orderMatches=(id,order)=>!!ITEMS[id]&&(order==="instant"?ITEMS[id].type==="单次":order==="engrave"?ITEMS[id].type==="刻印":order==="badge"?ITEMS[id].type==="纹章":true);
@@ -294,7 +326,7 @@ export function deserializeBattle(data){if(!data||!Array.isArray(data.units)||!A
  return result}
 export function startBattle(s){
  if(s.phase!=="form"||s.facOffer||s.reserve||usedPop(s)>s.pop||s.units.some(u=>!ROLES[u.role]||u.x<0||u.x>5||u.y<0||u.y>3)||new Set(s.units.filter(u=>!u.sub).map(u=>u.x+","+u.y)).size!==usedPop(s))return null;
- let b={t:0,base:s.base,openingGold:s.gold,units:s.units.map(u=>{let st=stats(s,u.role,u.hand,u.sub,u.marks);return {...u,...st,max:st.hp,hp:st.hp,x:u.x+1+(u.sub?.30:0),y:u.y+.5+(u.sub?.3:0),homeX:u.x+1,homeY:u.y+.5,next:st.cd,damage:0,healed:0,taken:0,slow:0,shield:0,dead:false,strikes:0,speedUntil:0,invuln:0,skillNext:6}}),enemies:[],queue:[],effects:[],killed:0,leaks:0,done:false,win:false,nextEnemy:1,facilities:facilities(s).map(f=>({...f,charge:1,next:0,until:0})),auto:true,supplyPlan:s.supplyPlan||"auto",supplyUsed:false,supplyName:null,counters:{guard:0,interrupt:0,chill:0,barrier:0,carIntercept:0,carDisarm:0,carLeak:0,frostfire:0,frostShatter:0,frostCover:0,ironward:0,straightLink:0,decoyAbsorb:0,decoyPulled:0,decoyBombs:0},drill:s.drill?{...s.drill}:null,summoned:0,warningSeq:0,events:[],damage:0,healing:0,baseLoss:0,slowZone:null,sacrificedXP:[],groupProc:new Set(),wave:s.wave,startIds:s.units.map(u=>u.id),startRoles:s.units.map(u=>u.role),fallen:0};
+ let b={blessing:ritualInfo(s),procs:0,t:0,base:s.base,openingGold:s.gold,units:s.units.map(u=>{let st=stats(s,u.role,u.hand,u.sub,u.marks);return {...u,...st,max:st.hp,hp:st.hp,x:u.x+1+(u.sub?.30:0),y:u.y+.5+(u.sub?.3:0),homeX:u.x+1,homeY:u.y+.5,next:st.cd,damage:0,healed:0,taken:0,slow:0,shield:0,dead:false,strikes:0,speedUntil:0,invuln:0,skillNext:6}}),enemies:[],queue:[],effects:[],killed:0,leaks:0,done:false,win:false,nextEnemy:1,facilities:facilities(s).map(f=>({...f,charge:1,next:0,until:0})),auto:true,supplyPlan:s.supplyPlan||"auto",supplyUsed:false,supplyName:null,counters:{guard:0,interrupt:0,chill:0,barrier:0,carIntercept:0,carDisarm:0,carLeak:0,frostfire:0,frostShatter:0,frostCover:0,ironward:0,straightLink:0,decoyAbsorb:0,decoyPulled:0,decoyBombs:0},drill:s.drill?{...s.drill}:null,summoned:0,warningSeq:0,events:[],damage:0,healing:0,baseLoss:0,slowZone:null,sacrificedXP:[],groupProc:new Set(),wave:s.wave,startIds:s.units.map(u=>u.id),startRoles:s.units.map(u=>u.role),fallen:0};
  let scare=b.facilities.find(f=>f.type===1);if(scare){let hp=decoyHP(s,scare.lv),pos=decoyPlacement(s);b.units.push({id:-1,role:0,name:"稻草人",hp,max:hp,atk:0,range:0,cd:99,speed:0,color:"#d7a855",x:pos.x,y:pos.y,dead:false,shield:0,decoy:true})}
  WAVES[s.wave-1].batches.forEach((batch,j)=>{let offset=0;for(let i=0;i<batch.length;i+=2)for(let k=0;k<batch[i+1];k++){b.queue.push({at:j*([4,6,7,8,9].includes(s.wave)?4:5)+offset*.36,type:batch[i],y:.5+randInt(s,4)});offset++}});
  b.queue.sort((a,b)=>a.at-b.at);s.phase="battle";return b
@@ -316,6 +348,10 @@ function hit(s,b,target,raw,origin=null){
  }
  if(target.side==="enemy"&&omen(s)==="铁甲"&&b.t<12)raw*=.80;
  if(origin?.side==="enemy"&&omen(s)==="狂怒"&&b.t>=10)raw*=1.30;
+ if(b.blessing?.value && b.blessing.soul==="reaper" && origin?.role && target.side==="enemy" && target.hp<=target.max*.4){
+   raw*=1+b.blessing.value/100;
+   if(!target.hunted){target.hunted=true;triggerSoul(b,target)}
+ }
  if(target.role===6&&origin?.boss&&!target.dodged&&b.units.some(a=>a!==target&&!a.dead&&!a.decoy)){
     target.dodged=true;effect(b,"heal",target.x,target.y,{target:target.id,text:"卸力"});raw*=.50
    }
@@ -324,6 +360,10 @@ function hit(s,b,target,raw,origin=null){
  if(target.side!=="enemy"&&!target.decoy&&b.units.some(u=>u.role===1&&u.lv===5&&!u.dead&&distance(u,target)<=2))reduction=Math.max(reduction,.1);
  if(target.side!=="enemy"&&!target.decoy)reduction=Math.min(.35,1-(1-reduction)*(1-(target.guard||0)));
  if(target.side==="enemy"&&target.freezeUntil>b.t&&target.exposedFreeze)raw*=1.15;if(target.side==="enemy"&&target.iceExposedUntil>b.t&&origin?.role&&origin.role!==3)raw*=origin.role===4?1.30:1.15;let n=Math.max(1,Math.round(raw*(1-armor)*(1-reduction))),barrier=target.kind==="final"&&origin?.role===4&&(target.shield||0)>0,shield=Math.min(target.shield||0,barrier?Math.round(n*1.6):n);
+ if(b.blessing?.value && b.blessing.soul==="refuge" && target.role && !target.savedBySoul && target.hp-(n-shield)<=target.max*.5){
+   target.savedBySoul=true;target.shield=(target.shield||0)+Math.round(target.max*b.blessing.value/100);
+   shield=Math.min(target.shield,n);triggerSoul(b,target)
+ }
  target.shield=(target.shield||0)-shield;let hpLoss=Math.max(0,n-(barrier?Math.ceil(shield/1.6):shield));let effective=Math.min(target.hp,hpLoss);target.hp-=hpLoss;if(target.decoy)b.counters.decoyAbsorb=(b.counters.decoyAbsorb||0)+effective+shield;
  if(barrier){b.counters.barrier+=shield;if(target.shield<=0){event(b,"炮手击破骰神护盾！","good");effect(b,"burst",target.x,target.y,{r:1.3,color:"#f5dc9a",dur:.65})}}
  if(target.hp>0&&target.kind==="blue"&&target.healCast&&[3,6].includes(origin?.role)){target.healCast=null;target.nextSkill=b.t+5;target.attackTarget=null;b.counters.interrupt++;event(b,origin.name+" · 打断双子治疗","good");effect(b,"heal",target.x,target.y,{text:"断疗！"});b.effects=b.effects.filter(e=>!(e.castId===target.id))}
@@ -337,9 +377,18 @@ export function enemyStats(s,type){let cfg=ENEMIES[type],diff=DIFFICULTIES[s.dif
 function spawn(s,b,q){let cfg=enemyStats(s,q.type);
  let max=cfg.hp;let e={...cfg,kind:q.type,id:"e"+b.nextEnemy++,side:"enemy",spawnAt:b.t,max,hp:max,x:q.x??12.5,y:q.y,next:b.t+cfg.cd,slows:{},freezeUntil:0,freezeResist:0,armorUntil:0,dead:false,nextSlam:Math.max(7,b.t+1.5),nextSkill:b.t+5,summonCount:0,skillCount:0,healCount:0,phase2:false};b.enemies.push(e);if(e.boss)event(b,e.name+" 登场","warn");return e
 }
+export function focusFire(b,id){
+ if(!b||b.done||b.t<(b.focus?.ready||0))return false;
+ const enemy=b.enemies.find(e=>e.id===id&&!e.dead&&e.hp>0);
+ if(!enemy)return false;
+ b.focus={id,until:b.t+5,ready:b.t+12};
+ event(b,"集火 · "+enemy.name,"good");
+ return true
+}
 function pickEnemy(u,list,b,s){
  if(!list.length)return null;
  let inRange=list.filter(e=>distance(u,e)<=u.range);
+ if(b.focus?.until>b.t){const marked=inRange.find(e=>e.id===b.focus.id);if(marked)return marked}
  let cars=inRange.filter(e=>e.kind==="bomb");if([1,2,3,4,7,8].includes(u.role)&&cars.length){let urgent=cars.filter(e=>e.fuse||e.x<5.5||u.role===2||u.role===3);if(urgent.length)return urgent.find(e=>e.id===u.attackTarget)||urgent.sort((a,b)=>a.x-b.x||a.hp-b.hp)[0]}
  if(u.role===1){let near=list.filter(e=>e.kind==="bomb"&&!e.fuse&&distance(u,e)<=2.8);if(near.length)return near.sort((a,b)=>a.x-b.x)[0]}
  if(u.role===3){let t=inRange.find(e=>e.kind==="blue"&&e.healCast)||inRange.find(e=>e.kind==="final"&&e.slam&&!e.slam.chilled)||inRange.find(e=>e.kind==="boss"&&e.slam&&!e.slam.frostWeakened&&b.units.some(a=>a.role===4&&!a.dead&&distance(a,e)<=a.range));if(t)return t;
@@ -410,14 +459,14 @@ function autoSupply(s,b){
 export function witchSacrifice(s,b,id,stat){
  if(s.phase!=="battle"||s.commander!=="witch"||s.witchUsed||!b||b.done)return false;
  let u=b.units.find(q=>q.id===id&&!q.dead&&q.fought&&q.hp/q.max<=.3&&!q.decoy&&!q.sub),p=sacrificePreview(s,id,true);
- if(!u||!applyRitual(s,p,stat))return false;s.witchUsed=true;
+ if(!u||!applyRitual(s,p,stat))return false;s.witchUsed=true;b.blessing=ritualInfo(s);
  let members=b.units.filter(q=>u.group?q.group===u.group:q.id===u.id);
  for(let m of members){if(!m.dead){m.dead=true;m.hp=0;effect(b,"death",m.x,m.y,{color:"#d891dc"});b.fallen++}}
  removeGroup(s,id);
  for(let ally of living(b.units))if(!ally.decoy){let st=stats(s,ally.role,ally.hand,ally.sub,ally.marks);let fraction=ally.hp/ally.max;ally.max=st.hp;ally.hp=Math.min(ally.max,Math.max(1,ally.max*fraction));ally.atk=st.atk;ally.haste=st.haste;ally.guard=st.guard;if(distance(ally,u)<=2)ally.witchUntil=b.t+4}
  stat??=p.choices[0];event(b,"遗愿献祭 · 全军"+ESSENCE[stat].label+" +"+p.gains[stat]+"%","good");return true
 }
-function ready(u,target,t,cd){if(u.attackTarget!==target.id){u.attackTarget=target.id;if(!u.engaged){u.engaged=true;u.next=Math.max(u.next,t+cd*.95);return false}}if(t+1e-8<u.next)return false;u.next=t+cd;return true}
+function ready(u,target,t,cd){u.period=cd;if(u.attackTarget!==target.id){u.attackTarget=target.id;if(!u.engaged){u.engaged=true;u.next=Math.max(u.next,t+cd*.95);return false}}if(t+1e-8<u.next)return false;u.next=t+cd;return true}
 function forget(u){u.attackTarget=null}
 function separate(units,dt){for(let i=0;i<units.length;i++)for(let j=i+1;j<units.length;j++){let a=units[i],b=units[j];if(a.dead||b.dead||a.decoy||b.decoy)continue;let dx=a.x-b.x,dy=a.y-b.y,d=Math.hypot(dx,dy);if(d>=.43)continue;let push=Math.min(.10,dt*.9)*(1-d/.43);if(d<.005){dy=(a.id<b.id?1:-1);dx=0;d=1}if(push>0){a.y=clamp(a.y+dy/d*push,.35,3.65);b.y=clamp(b.y-dy/d*push,.35,3.65);a.x=clamp(a.x+dx/d*push,.45,12.45);b.x=clamp(b.x-dx/d*push,.45,12.45)}}}
 export function step(s,b,dt=.05){
@@ -465,6 +514,10 @@ export function step(s,b,dt=.05){
     for(const e of nearby)hit(s,b,e,raw*.8,u)
   }
   hit(s,b,t,raw,u);
+  if(b.blessing?.value && b.blessing.soul==="volley" && u.strikes%4===0){
+   const other=nearest(t,enemies.filter(e=>!e.dead&&e!==t&&distance(e,t)<=2.4));
+   if(other){triggerSoul(b,u);hit(s,b,other,u.atk*b.blessing.value/100,u)}
+  }
   if(u.role===3){slow(t,"ice",t.kind==="bomb"?.45:.30,b.t+1.5);t.iceExposedUntil=b.t+(s.badges.includes("T04")?3:2.5);if(u.lv>=3&&!t.boss&&t.freezeResist<=b.t&&rng(s)<.25){const dur=t.elite?.4:.8;t.freezeUntil=b.t+dur;t.freezeResist=b.t+dur+2;t.exposedFreeze=u.lv===5}if(u.lv===5)for(let e of enemies)if(e!==t&&distance(e,t)<=.65)hit(s,b,e,raw*.5,u)}
   if(u.role===4&&t.iceExposedUntil>b.t){shatter(b,t);if(!(b.frostSpreadAt>b.t)){let near=nearest(t,enemies.filter(e=>e!==t&&!e.dead&&!e.boss&&e.kind!=="bomb"&&distance(e,t)<=1.25));if(near){effect(b,"burst",near.x,near.y,{label:"霜火扩散",color:"#8be4ff",dur:.55,r:1.1});shatter(b,near);hit(s,b,near,raw*.85,u);b.frostSpreadAt=b.t+3}}if(!(b.frostCoverAt>b.t)){let front=nearest(t,living(b.units).filter(a=>[1,8].includes(a.role)&&distance(a,t)<=2.25));if(front&&(front.shield||0)<front.max*.25){let grant=Math.min(front.max*(s.badges.includes("T04")?.15:.10),front.max*.25-(front.shield||0));front.shield=(front.shield||0)+grant;b.frostCoverAt=b.t+3;b.counters.frostCover=(b.counters.frostCover||0)+grant;effect(b,"heal",front.x,front.y,{text:"冻裂护盾"})}}}
   if(u.role===4&&s.badges.includes("T04")&&t.iceExposedUntil>b.t&&!(b.frostfireAt>b.t)){b.frostfireAt=b.t+3;b.counters.frostfire=(b.counters.frostfire||0)+1;for(let e of [t,...enemies.filter(e=>e!==t&&!e.dead&&distance(e,t)<=1.1).sort((a,b)=>distance(a,t)-distance(b,t)).slice(0,2)]){hit(s,b,e,raw*.70,u);shatter(b,e)}effect(b,"burst",t.x,t.y,{r:1.1,color:"#a3d8e6",dur:.45});event(b,"霜火共鸣 · 连携炮击","good")}

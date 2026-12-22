@@ -1,10 +1,10 @@
-# 骰堡守夜 · Dice Bastion 1.3
+# 骰堡守夜 · Dice Bastion 1.4
 
 用五颗骰子招募守军，在六列四行的阵地上守住十五波进攻。每轮可以重投、锁骰、购买刻印和调整站位。投出顺子能招募雷电先锋或五虎统领。第 5、10、15 波有首领战。
 
 ![指挥官选择界面](docs/title.png)
 
-[动画、美术与重建方法](docs/art.md) · [查看 1.1 玩法评估与测试结果](docs/assessment.md)
+[v1.4 试玩评估与构筑测试](docs/assessment-1.4.md) · [动画、美术与重建方法](docs/art.md) · [查看 1.1 玩法评估与测试结果](docs/assessment.md)
 
 ![双子战](docs/battle.png)
 ![夜市](docs/shop.png)
@@ -21,7 +21,11 @@
 
 ![投骰与布阵界面](docs/gameplay.png)
 
-## 1.3 战术与难度
+## 1.4 战术与难度
+
+点击射程内的敌人，可让守军优先集火 5 秒，冷却 12 秒。暂停时也可以下令。每波可献祭一组，精华总量不封顶。累计 3 / 6 / 10 点时解锁或升级战魂，点击右上角战魂按钮，可在战前切换连弩、壁垒和追猎。
+
+![战魂选择](docs/spirits.png)
 
 结算牌型后，在「迎战」下选择战术。战术随布阵存档，下一波重置为均衡。
 
@@ -33,7 +37,7 @@
 
 险境从第 4 波起增加敌方 15% 生命和 12% 伤害。永夜在险境基础上，从首波开始依次轮换疾行（敌人移速 +25%）、铁甲（前 12 秒敌人减伤 20%）、狂怒（10 秒后敌人增伤 30%）。当前强化在波次条旁显示。疾行波可以把盾卫前置，狂怒波可用强攻击杀高威胁目标。
 
-同一套自动布阵策略按相同种子各测 60 局，均使用均衡战术。征战通关 36 局，险境 20 局，永夜 12 局。此结果用于比较难度，不代表玩家胜率。PowerShell 复测命令如下。
+v1.3 基准测试用同一套自动布阵策略按相同种子各测 60 局，均使用均衡战术。征战通关 36 局，险境 20 局，永夜 12 局。此结果用于比较难度，不代表玩家胜率。PowerShell 复测命令如下。
 
 ```powershell
 $env:STRATEGY="balanced"
@@ -58,7 +62,7 @@ foreach ($mode in "standard","veteran","night") {
 | main.tscn、main.gd | Godot 场景、绘制、操作、特效、音效和战役测试 |
 | art/ | 34 张透明立绘。1–8 为基础与顺子职业，9–20 为精英和霸主，21–29 为敌军，30–33 为特性指挥官，34 为稻草人 |
 | atlas/、realm/ | 37 张角色图集、月夜城墙战场、六座城防设施 |
-| engine.mjs | 基于 v7.9 的 1.3 规则，包含骰面、商店、成长、敌军、首领和 0.05 秒战斗步进 |
+| engine.mjs | 基于 v7.9 的 1.4 规则，包含骰面、商店、成长、敌军、首领和 0.05 秒战斗步进 |
 | rules.gd、bridge.mjs | 通过本机标准输入输出交换指令与状态，存档由规则进程写入 |
 | tests/regression.mjs | v7.9 的 25 项规则回归测试 |
 | motion.gd | 屏幕位移、避让、面朝方向和步态 |
@@ -68,7 +72,7 @@ foreach ($mode in "standard","veteran","night") {
 
 ## 验证和打包
 
-在项目根目录依次运行 `node tests/regression.mjs`、`node tests/combat.mjs` 和 `node tests/night.mjs`。GitHub Actions 在推送或拉取请求时运行这些测试。
+在项目根目录依次运行 `node tests/regression.mjs`、`node tests/combat.mjs`、`node tests/night.mjs` 和 `node tests/ritual.mjs`。GitHub Actions 在推送或拉取请求时运行这些测试。
 
 如需复测完整战役，请在项目外建立空目录，然后执行以下命令。将路径改为本机路径，Godot 需要先完成资源导入。测试使用单独的 check.json 存档。固定种子通关只用于验证流程。
 

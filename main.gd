@@ -93,8 +93,8 @@ func animate(u,t,p,h):
 	var hit=now-t.get("hurt",-2)
 	var swing=now-t.get("swing",-2)
 	var delay=u.get("next",0)-now
-	var wind=clampf(u.get("cd",1)*.31,.13,.28)
-	var recover=clampf(u.get("cd",1)*.38,.14,.32)
+	var wind=clampf(u.get("cd",1)*.31,.095,.28)
+	var recover=clampf(u.get("cd",1)*.38,.11,.32)
 	if swing>=0 and swing<recover:
 		row=2
 		n=8+int(swing*8/recover)
@@ -113,6 +113,11 @@ func animate(u,t,p,h):
 	elif b.is_empty() and moved_at+.24>clock and from_cells.has(u.id) and from_cells[u.id]!=world(u.x+1,u.y+.5):
 		row=1
 		n=int((clock-moved_at)*66)%16
+	if row==2 and u.get("melee",false):
+		var strike:Vector2=t.get("strike",Vector2(dir,0))
+		if swing>=recover and motion.tracks.has(u.get("aim")):strike=motion.tracks[u.aim].pos-p
+		var lunge=[0,-1,-2,-3,-4,-4,-2,3,9,12,12,10,7,4,2,0][n]
+		p+=strike.normalized()*lunge*clampf((strike.length()-50)/36,.4,1.5)
 	if row in [1,2] and hit>=0 and hit<.14:p.x-=dir*2*sin(hit*PI/.14)
 	if id==34:
 		fort(1,p,h*1.14,2 if info.facs.any(func(f):return f.type==1 and f.lv==2) else 1)
@@ -152,7 +157,7 @@ func aura(u,p):
 	if u.has("kind"):return
 	var time=clock if b.is_empty() else draw_time
 	for group in forms:
-		if u.role not in group[2] and not (group[0]=="霸主" and u.get("hand")=="four") and not (group[0]=="葫芦" and u.get("hand")=="full"):continue
+		if int(u.role) not in group[2] and not (group[0]=="霸主" and u.get("hand")=="four") and not (group[0]=="葫芦" and u.get("hand")=="full"):continue
 		var color=group[1]
 		var flash=clampf(1-(clock-form_at)*.7,0,1)
 		var r=28+flash*10
@@ -285,6 +290,7 @@ func say(msg):
 	until=clock+2.3
 
 func call_game(a):
+	var old_rank=info.get("ritual",{}).get("rank",0)
 	var d=rules.send(a)
 	if d.is_empty():return
 	if not d.get("ok",true):
@@ -302,7 +308,7 @@ func call_game(a):
 		elif clock-last_note>.17:
 			for fx in d.effects:
 				if fx.at>last_fx and fx.type=="hit":
-					tone(104 if fx.get("role",0) in [1,4,8] else 275,.055)
+					tone(104 if int(fx.get("role",0)) in [1,4,8] else 275,.055)
 					last_note=clock
 					break
 		last_fx=d.t
@@ -334,6 +340,12 @@ func call_game(a):
 	if a[0] in ["buy","sellItem","useItem","gamble","train","sacrifice","buySupply","placeDecoy","chooseFacility","sacrificeReserve"]:
 		say("已完成  ·  "+str(int(s.gold))+" 金币")
 		modal="shop" if a[0] in ["buy","buySupply"] else ""
+	if a[0]=="setSoul":
+		modal=""
+		say("已启用  ·  "+info.souls[info.ritual.soul].name)
+	if a[0] in ["sacrifice","sacrificeReserve"]:
+		say("献祭完成  ·  军团精华 %d 点"%info.ritual.points)
+		if info.ritual.rank>old_rank:modal="souls"
 	if a[0]=="nextWave":modal=""
 	if a[0]=="new":
 		title=false
@@ -545,7 +557,7 @@ func menu():
 	btn("玩法",1003,715,112,62,["pop","help"])
 	btn("角色图鉴    /    37",495,802,216,44,["pop","gallery"])
 	btn("城防建筑    /    6",729,802,216,44,["pop","buildings"])
-	mid("布阵自动保存     /     F11 全屏     /     守夜  1.3",0,860,1440,14,DIM)
+	mid("布阵自动保存     /     F11 全屏     /     守夜  1.4",0,860,1440,14,DIM)
 
 func hud():
 	box(0,0,1440,80,BG,LINE,0)
@@ -675,7 +687,7 @@ func board():
 						var end=motion.position_of(f.get("target"),world(f.tx,f.ty))-Vector2(0,36)
 						var k=clampf(age/.19,0,1)
 						var dir=p.direction_to(end)
-						if p.distance_to(end)<95 or f.get("role") in [1,6,8] or motion.tracks.get(f.get("source"),{}).get("actor",{}).get("kind") in ["wood","boss","red","final"]:
+						if motion.tracks.get(f.get("source"),{}).get("actor",{}).get("melee",false):
 							var reach=p.distance_to(end)
 							if reach>65:
 								var point=p.lerp(end,.42+.49*sqrt(k))
@@ -686,14 +698,32 @@ func board():
 							draw_arc(p,36+11*sin(k*PI),start,start+1.12,15,Color(c,1-k),5,true)
 							draw_arc(p,39+11*sin(k*PI),start,start+1.12,15,Color(WHITE,1-k),2,true)
 						else:
-							var dot=p.lerp(end,k)-Vector2(0,sin(k*PI)*(33 if f.get("role")==4 else 8))
-							draw_line(dot-dir*22,dot,c,3,true)
-							draw_circle(dot,7,Color(c,.4))
-							draw_circle(dot,3,WHITE)
+							var role=f.get("role")
+							var dot=p.lerp(end,k)-Vector2(0,sin(k*PI)*(42 if role==4 else 8))
+							if role==7:
+								var prev=p
+								for j in range(1,7):
+									var edge=p.lerp(end,j/6.0)+dir.orthogonal()*(0 if j==6 else 7*sin(j*13.5+f.at*30))
+									draw_line(prev,edge,Color(BLUE,.66*(1-k)),5,true)
+									draw_line(prev,edge,Color(WHITE,1-k),1.6,true)
+									prev=edge
+							else:
+								draw_line(dot-dir*22,dot,c,3,true)
+								draw_circle(dot,9 if role==4 else 5,Color(c,.38))
+								draw_circle(dot,3,WHITE)
+								if role==2:
+									for side in [-1,1]:draw_line(dot,dot-dir.rotated(.48*side)*9,GOLD,2,true)
+								if role==3:
+									for j in 6:draw_line(dot,dot+Vector2.from_angle(j*PI/3+k)*8,BLUE,1.6,true)
+								if role==4 and k>.63:draw_arc(end,(k-.63)*69,0,TAU,28,Color(GOLD,(1-k)*2),3,true)
+				"sigil":
+					if age<.48:
+						var pos=motion.position_of(f.target,p)-Vector2(0,50+age*62)
+						sigil(pos,f.soul,Color(c,1-age/.48),15+age*10)
 				"damage","heal":
 					p=motion.position_of(f.get("target"),world(f.x,f.y))-Vector2(0,39)
 					var label=str(f.text).trim_suffix(".0")
-					if age>.55:continue
+					if age>.53:continue
 					if f.type=="damage" and str(f.text).is_valid_float():
 						if not sums.has(f.target) or sums[f.target][1]!=f.at:continue
 						label=str(sums[f.target][0])
@@ -702,7 +732,7 @@ func board():
 					for prior in floaters:
 						if abs(prior.x-anchor.x)<42 and abs(prior.y-anchor.y)<22:
 							anchor.y=prior.y-23
-					if anchor.y>222 and anchor.y>p.y-115:
+					if anchor.y>222 and anchor.y>p.y-115 and not motion.order.any(func(t):return not is_same(t.actor.id,f.get("target")) and abs(t.pos.x-anchor.x)<34 and t.pos.y-anchor.y>8 and t.pos.y-anchor.y<motion.height(t.actor)+15):
 						floaters.append(anchor)
 						var ww=maxf(34,font.get_string_size(label,0,-1,15).x+12)
 						box(anchor.x-ww*.5,anchor.y,ww,21,Color("0d1524ce"))
@@ -732,7 +762,15 @@ func pawn(u,p,h):
 		if u.get("shield",0)>0:bar(p.x-w*.5,p.y-h-13,w,u.shield/u.max,BLUE)
 		if u.get("fuse"):mid("%.1f"%maxf(0,u.fuse.at-time),p.x-22,p.y-h-36,44,19,RED)
 		var action=["witch",u.id,null] if b.witch and not enemy and u.get("fought",false) and u.hp<=u.max*.3 and u.role>0 and not u.sub else []
-		hot(p.x-26,p.y-h,52,h,action,u.name+"    %d / %d 生命"%[ceil(u.hp),u.max]+("    点击血祭" if action else ""))
+		if enemy:
+			if b.focus.get("ready",0)<=b.t:action=["focus",u.id]
+			if is_same(b.focus.get("id"),u.id) and b.focus.until>b.t:
+				var center=p-Vector2(0,h*.52)
+				for j in 4:
+					var a=PI*.5*j+time*1.8
+					draw_arc(center,h*.51,a,a+.84,18,GOLD,3,true)
+				draw_colored_polygon(PackedVector2Array([p+Vector2(-7,-h-22),p+Vector2(7,-h-22),p+Vector2(0,-h-13)]),GOLD)
+		hot(p.x-26,p.y-h,52,h,action,u.name+"    %d / %d 生命"%[ceil(u.hp),u.max]+(("    点击集火" if enemy else "    点击血祭") if action else ""))
 		if recoil>.01:
 			for j in 4:
 				var v=Vector2.from_angle(PI*.5*j+.6)
@@ -764,7 +802,11 @@ func bottom():
 				bar(55+i*55,835,42,u.hp/u.max,GREEN)
 		btn("继续" if paused else "暂停",621,724,160,66,["pause"],0)
 		btn("速度  ×%d"%speed,797,724,200,66,["speed"],1)
-		mid("点击濒死老兵血祭" if b.witch else "空格暂停    ·    悬停查看生命",620,817,380,16,DIM)
+		var wait=maxf(0,b.focus.get("ready",0)-b.t)
+		var remaining=maxf(0,b.focus.get("until",0)-b.t)
+		var active=remaining>0 and motion.tracks.has(b.focus.get("id"))
+		mid(("集火中  %.1f 秒"%remaining if active else "集火冷却  %.1f 秒"%wait) if wait>0 else "点击敌人集火  ·  持续 5 秒",620,802,380,17,GOLD if wait<=0 or active else DIM)
+		mid("点击濒死老兵血祭" if b.witch else "空格暂停    ·    悬停查看生命",620,838,380,15,DIM)
 		return
 	var rolling=s.phase=="roll"
 	text("点击骰子或按 1–5 锁定    ·    空格投掷" if rolling else "本波结算   ·   "+info.hands.get(s.get("lastHand",""),""),48,693,17,DIM)
@@ -784,7 +826,7 @@ func bottom():
 			var y=741+int(4*sin(clock*51+i)) if shake>clock and not d.locked else 741
 			box(x+18,y,62,62,Color("ffe1a1") if d.locked else WHITE,GOLD,11)
 			for j in [[],[4],[0,8],[0,4,8],[0,2,6,8],[0,2,4,6,8],[0,2,3,5,6,8]][val]:
-				draw_circle(Vector2(x+33+16*(j%3),y+15+16*floor(j/3.0)),6,Color("bd4537") if val in [1,4] else INK)
+				draw_circle(Vector2(x+33+16*(j%3),y+15+16*floor(j/3.0)),6,Color("bd4537") if int(val) in [1,4] else INK)
 			mid(("锁 " if d.locked else "")+info.roles[str(val)].name,x,813,98,17,GOLD if d.locked else WHITE)
 			if d.mark:mid(info.marks[d.mark],x,722,98,14,GREEN)
 		else:mid("万能" if s.rolled else "?",x,765,98,30,DIM)
@@ -803,12 +845,18 @@ func bottom():
 func side():
 	box(1046,99,370,777,BG,LINE,12)
 	var x=1066
-	text(info.cmd[s.commander].name,x,119,23,GOLD)
-	text("充能 %d / 4"%s.charge,1292,123,16,DIM)
+	text(info.cmd[s.commander].name,x,117,19,GOLD)
+	text("充能 %d/4"%s.charge,1182,121,15,DIM)
+	var spirit=info.ritual if b.is_empty() else b.blessing
+	var caption=info.souls[spirit.soul].name if spirit.rank else "战魂"
+	if b.is_empty():
+		btn("%s  ·  %d"%[caption,spirit.points],1265,109,132,43,["pop","souls"],2 if spirit.rank else 0,"查看献祭进度与战魂。战前可自由切换。",17)
+	else:
+		mid("%s  × %d"%[caption,b.procs] if spirit.rank else "精华 %d / 3"%spirit.points,1260,119,137,17,Color(info.souls[spirit.soul].color) if spirit.rank else DIM)
 	for i in 4:
 		var k=["atk","hp","haste","guard"][i]
 		mid(info.ess[k].name,x+84*i,168,76,15,DIM)
-		mid("+%s%%"%str(float(info.ritual.pcts[k])).trim_suffix(".0"),x+84*i,192,76,18,Color(info.ess[k].color))
+		mid("+%s%%"%str(float(spirit.pcts[k])).trim_suffix(".0"),x+84*i,192,76,18,Color(info.ess[k].color))
 	if not b.is_empty():
 		text("守军贡献",x,247,21)
 		text("伤害  /  治疗",1275,252,16,DIM)
@@ -896,12 +944,33 @@ func side():
 		if s.drill:mid("本波操练  攻 +%d%%  血 +%d%%"%[s.drill.atk,s.drill.hp],x,736,330,17,GREEN)
 		btn("选择设施" if s.facOffer else "查看设施与补给",x,793,330,53,["pop","fac" if s.facOffer else "army"],2)
 
+func fmt(value):
+	return ("%.2f"%value).trim_suffix("0").trim_suffix("0").trim_suffix(".")
+
+func soul_meter(points,bonus):
+	mid("军团精华   %d"%points+("  +  %d"%bonus if bonus else "")+"     /     "+("战魂满阶" if points+bonus>=10 else "3 点解锁，6 点与 10 点升阶"),283,240,873,20,GOLD)
+	for i in 10:
+		var x=301+i*85
+		box(x,292,76,10,GREEN if i<points else (GOLD if i<points+bonus else LINE))
+		if i in [2,5,9]:mid(["I","II","III"][[2,5,9].find(i)],x,306,76,14,GOLD)
+
+func sigil(p,key,c,r):
+	draw_circle(p,r*1.2,Color(c,.09))
+	draw_arc(p,r,0,TAU,40,c,2,true)
+	var points=[]
+	match key:
+		"refuge":points=[0,-.7,.61,-.46,.46,.28,0,.74,-.46,.28,-.61,-.46,0,-.7,0,.74]
+		"volley":points=[-.65,.25,0,-.55,.65,.25,0,-.1,-.65,.25,0,-.1,0,.74]
+		_:points=[-.72,-.45,-.3,.3,0,.7,.3,.3,.72,-.45,0,.1,-.72,-.45]
+	for i in range(2,points.size(),2):
+		draw_line(p+r*Vector2(points[i-2],points[i-1]),p+r*Vector2(points[i],points[i+1]),c,2,true)
+
 func popup():
 	shots.clear()
 	tip=""
 	box(0,0,1440,900,Color("070e18d9"),Color.TRANSPARENT,0)
 	box(240,120,960,660,BG,LINE,16)
-	var headings={"buildings":"城防建筑","gallery":"角色图鉴","pause":"暂停","help":"守夜手册","confirm":"开始新征程","shop":"夜市","army":"军团与设施","fac":"选择城防设施","sac":"献祭 · 永久强化","bag":"随身道具","gamble":"免费重投一颗","engrave":"骰面刻印","item":"使用道具","report":"战报"}
+	var headings={"souls":"军团战魂","buildings":"城防建筑","gallery":"角色图鉴","pause":"暂停","help":"守夜手册","confirm":"开始新征程","shop":"夜市","army":"军团与设施","fac":"选择城防设施","sac":"献祭 · 永久强化","bag":"随身道具","gamble":"免费重投一颗","engrave":"骰面刻印","item":"使用道具","report":"战报"}
 	text(headings[modal],283,153,28,GOLD)
 	if modal!="report":btn("返回",1062,151,95,44,["pop",""])
 	draw_line(Vector2(282,215),Vector2(1158,215),LINE)
@@ -921,9 +990,9 @@ func popup():
 				["01   掷骰","每波掷 5 颗骰子，点选或按 1–5 锁定，再重投其余骰子。右侧点选牌型立即结算。"],
 				["02   招募","三条招精英，四条招霸主，葫芦带副将。两对招两人，五同可得专属设施。"],
 				["03   顺子","连续 4 点招雷电先锋，连续 5 点招五虎统领。作战会提升职业等级。"],
-				["04   取舍","预备队可部署、替换、临时操练或献祭。商店有刻印、纹章与一次性道具。"],
+				["04   献祭","每波可献祭一组老兵或预备队。精华不封顶，累积 3 / 6 / 10 点激活或升级战魂。"],
 				["05   防线","蓝格内点击或拖动换位。盾牧每三击盾震，霜火扩散冻裂，队友牵制首领时刺客可侧击。"],
-				["06   守夜","迎战前可选战术，固守和强攻持续 10 秒。每 5 波有首领，守过 15 波获胜。"],
+				["06   守夜","点击敌人让射程内守军优先集火 5 秒，冷却 12 秒。每 5 波有首领，守过 15 波获胜。"],
 				["操作","空格投骰、开战或暂停，Esc 返回，F11 全屏。战斗中退出会回到开战前。"]]
 			for i in lines.size():
 				text(lines[i][0],287,253+i*70,18,GOLD)
@@ -956,16 +1025,49 @@ func popup():
 				emblem(s.badges[i],285+213*(i%4),634+int(i/4)*52,40)
 				btn(item.name,328+213*(i%4),634+int(i/4)*52,158,42,["pop","army"],0,item.desc,16)
 			if not s.badges:text("暂无纹章",285,638,17,DIM)
+		"souls":
+			var r=info.ritual
+			soul_meter(r.points,0)
+			for i in 3:
+				var key=["volley","refuge","reaper"][i]
+				var cfg=info.souls[key]
+				var color=Color(cfg.color)
+				var x=286+i*295
+				var active=r.rank>0 and r.soul==key
+				box(x,346,273,329,Color(color,.105),color if active else LINE,12)
+				sigil(Vector2(x+136,399),key,color,30)
+				mid(cfg.name,x,441,273,24,color)
+				var power=cfg.values[maxi(0,r.rank-1)]
+				var desc=["每第 4 次普攻对目标附近另一名敌人追加 %d%% 攻击伤害。","每名守军首次即将降到半血时，获得最大生命 %d%% 的护盾。","守军对生命不超过 40%% 的敌人造成的伤害提高 %d%%。"][i]
+				paragraph(desc%power,x+20,488,233,17,WHITE,3)
+				mid("三阶效果   %d / %d / %d%%"%cfg.values,x,565,273,15,DIM)
+				btn("已启用" if active else ("切换战魂" if r.rank else "3 点解锁"),x+23,605,227,47,["setSoul",key] if r.rank and not active else [],2 if not active else 0)
+			mid("每波献祭一组，普通部队 1 点，高阶 2 点。每点费用为前 4 点 3 金、5–8 点 4 金、之后 2 金。",276,703,891,17,DIM)
 		"sac":
 			var q=info.reserve
+			var names=[]
 			if selected>=0:
 				for u in info.lineup:
-					if u.id==selected:q=u.sac
-			mid("消耗该部队与 %d 金币，为全军选择一项永久增益"%q.cost,280,323,880,22)
+					if u.id==selected:
+						q=u.sac
+						names.append(u.name)
+			else:
+				for u in s.reserve.units:names.append(info.roles[str(int(u.role))].name)
+			soul_meter(info.ritual.points,q.points)
+			mid("献祭 "+"、".join(names)+(" 及副将" if q.get("groupSize",1)>1 else "")+"   ·   消耗 %d 金   ·   获得 %d 点精华"%[q.cost,q.points],280,355,880,21,GOLD)
+			mid("选择下方一项立即献祭，部队将离队，增益持续到本局结束。",280,403,880,17,DIM)
 			var count=q.choices.size()
 			for i in count:
 				var k=q.choices[i]
-				btn(info.ess[k].name+" +%s%%"%str(q.gains[k]),300+840.0/count*i,464,840.0/count-15,85,["sacrifice",selected,k] if selected>=0 else ["sacrificeReserve",k],2)
+				var color=Color(info.ess[k].color)
+				var w=872.0/count
+				var x=289+w*i
+				box(x,458,w-10,187,Color(color,.08),color)
+				mid(info.ess[k].name+"  ·  "+info.ess[k].label,x,475,w-10,16,color)
+				var before=info.ritual.pcts[k]
+				mid("+%s%%  →  +%s%%"%[fmt(before),fmt(before+q.gains[k])],x,516,w-10,19)
+				btn("献祭   +%s%%"%fmt(q.gains[k]),x+14,571,w-38,51,["sacrifice",selected,k] if selected>=0 else ["sacrificeReserve",k],2)
+			mid("精华无上限，第 9 点起每点仅需 2 金。单项超过 8 点后收益递减。每波限一组。",280,690,880,17,DIM)
 		"fac":
 			for i in s.facOffer.choices.size():
 				var k=int(s.facOffer.choices[i])

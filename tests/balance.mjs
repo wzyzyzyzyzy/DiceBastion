@@ -22,7 +22,7 @@ function buyCraft(s,str){
  if(noShop.includes(str)||["trainOnly","supplyOnly","rescue"].includes(str))return;
  const reserve=s.pop<7?(E.COSTS[s.pop+1]||0):0,budget=s.gold-(s.wave===1?5:(s.wave<10?reserve:Math.floor(reserve*.85)));
  const desired=focus[str]?.find(r=>r<=6)||4,active=r=>s.units.some(u=>u.role===r),points=E.ritualInfo(s).points;
- let scores={I01:15,I02:20,I03:str==="straight"?36:18,I04:26,I05:24,I06:s.wave<=12?23:8,I07:0,E01:s.wave<10?28:3,E02:s.wave<7?25:2,E03:32,E04:s.wave<11?24:5,E05:ritualPolicies.includes(str)&&points<8&&s.wave<11?37:0,E06:s.wave<=13?32:18,E07:33,T01:active(1)||s.units.some(u=>u.hand==="pair")?25:15,T02:s.units.some(u=>u.group)?34:16,T03:s.units.some(u=>u.hand==="four")?32:14,T04:active(3)&&active(4)||str==="frost"?48:active(3)||active(4)?19:0,T05:active(1)&&active(5)||str==="fortress"?43:active(1)||active(5)?17:0,T06:active(7)&&active(8)||str==="straight"?45:active(7)||active(8)?20:0};
+ let scores={I01:15,I02:20,I03:str==="straight"?36:18,I04:26,I05:24,I06:s.wave<=12?23:8,I07:0,E01:s.wave<10?28:3,E02:s.wave<7?25:2,E03:32,E04:s.wave<11?24:5,E05:ritualPolicies.includes(str)&&s.wave<11?37:0,E06:s.wave<=13?32:18,E07:33,T01:active(1)||s.units.some(u=>u.hand==="pair")?25:15,T02:s.units.some(u=>u.group)?34:16,T03:s.units.some(u=>u.hand==="four")?32:14,T04:active(3)&&active(4)||str==="frost"?48:active(3)||active(4)?19:0,T05:active(1)&&active(5)||str==="fortress"?43:active(1)||active(5)?17:0,T06:active(7)&&active(8)||str==="straight"?45:active(7)||active(8)?20:0};
  let picks=s.shop.map((id,i)=>({id,i,score:(scores[id]||0)})).filter(({id,score})=>id&&score>0&&E.price(s,id)<=budget&&(E.ITEMS[id].type!=="单次"||s.inventory.length<2)&&(str!=="itemsOnly"||E.ITEMS[id].type==="单次")&&(str!=="badgesOnly"||E.ITEMS[id].type==="纹章")&&(!["adaptive","frostTactical"].includes(str)||E.ITEMS[id].type!=="单次"||["I01","I06"].includes(id))).sort((a,b)=>b.score-a.score);
  for(let {id,i} of picks){
   if(E.ITEMS[id].type!=="刻印"){if(E.buy(s,i))return;continue}
@@ -74,7 +74,7 @@ function run(seed,str){policy=str;let sacrifices=0,ritualPoints=0,drills=0,itemB
    const inc=o.units.reduce((v,u)=>v+scoreUnit(s,{...u,hand:o.kind}),0);
    const lost=s.units.filter(u=>replace.includes(u.id)||u.group&&s.units.some(a=>replace.includes(a.id)&&a.group===u.group)).reduce((v,u)=>v+scoreUnit(s,u),0);
    const full=need>0,selectDrill=!['quick','reroll'].includes(str)&&full&&inc<=lost+12;
-   if(ritualPolicies.includes(str)&&full&&s.wave>=3&&E.ritualInfo(s).remaining>0&&s.gold>=4&&(inc<=lost+28||str==="ritualSpam")){
+   if(ritualPolicies.includes(str)&&full&&s.wave>=3&&s.gold>=4&&(inc<=lost+28||str==="ritualSpam")){
     let p=E.reserveSacrificePreview(s),choices=p.choices||["atk","hp"],desired=essenceGoal[str]||({frost:"haste",frostTactical:"haste",fortress:"guard",straight:"haste"})[str],stat;
     if(desired)stat=choices.includes(desired)?desired:null;
     else stat=[...choices].sort((a,b)=>(s.ritual[a]||0)-(s.ritual[b]||0))[0];
@@ -87,7 +87,7 @@ function run(seed,str){policy=str;let sacrifices=0,ritualPoints=0,drills=0,itemB
   // Spend surplus earlier to avoid missing capacity, allow every policy to expand
   if(E.usedPop(s)===s.pop&&s.wave>=4&&s.gold>=(E.COSTS[s.pop+1]||Infinity)&&s.wave%2===0)E.expand(s)
   trainAndSupply(s,str);position(s,str);if(E.placeDecoy&&E.facilities(s).some(f=>f.type===1))E.placeDecoy(s,"front",1);for(let u of s.units)compositionCounts[u.role]++;
-  let b=E.startBattle(s);if(!b)throw Error('start '+s.wave);b.auto=true;
+  if(process.env.SOUL)E.setSoul(s,process.env.SOUL);let b=E.startBattle(s);if(!b)throw Error('start '+s.wave);b.auto=true;
   for(let j=0;j<2400&&!b.done;j++){E.step(s,b,.05)}
   if(!b.done)throw Error('no end '+s.wave);
   r.push({wave:s.wave,won:b.win,base:b.base,time:b.t,leaks:b.leaks,deaths:b.fallen,defended:b.killed,pop:s.pop,gold:s.gold,damage:b.damage,frostfire:b.counters.frostfire||0,ironward:b.counters.ironward||0,straightLink:b.counters.straightLink||0,carLeak:b.counters.carLeak||0,carIntercept:b.counters.carIntercept||0,carDisarm:b.counters.carDisarm||0,frostShatter:b.counters.frostShatter||0,frostCover:b.counters.frostCover||0,decoyAbsorb:b.counters.decoyAbsorb??(b.units.find(u=>u.decoy)?.taken||0),decoyPulled:b.counters.decoyPulled||0,decoyBombs:b.counters.decoyBombs||0,decoyPresent:b.units.some(u=>u.decoy)?1:0});E.finishBattle(s,b);time+=b.t;if(s.phase==='result')E.nextWave(s)

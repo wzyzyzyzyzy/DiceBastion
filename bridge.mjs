@@ -12,15 +12,15 @@ function persist(){
  fs.renameSync(file+".tmp",file);
 }
 function view(){
- if(b)return {combat:true,base:b.base,t:b.t,kills:b.killed,waiting:b.queue.length,
+ if(b)return {combat:true,focus:b.focus||{},blessing:b.blessing,procs:b.procs,base:b.base,t:b.t,kills:b.killed,waiting:b.queue.length,
    actors:[...b.units,...b.enemies].filter(u=>!u.dead).sort((a,b)=>a.y-b.y).map(u=>({
-   id:u.id,fought:u.fought,aim:u.attackTarget,name:u.name,healing:Math.round(u.healed||0),x:u.x,y:u.y,kind:u.kind,role:u.role,hand:u.hand,sub:u.sub,boss:u.boss,hp:u.hp,max:u.max,shield:u.shield,next:u.next,cd:u.cd,
+   id:u.id,fought:u.fought,aim:u.attackTarget,name:u.name,healing:Math.round(u.healed||0),x:u.x,y:u.y,kind:u.kind,role:u.role,hand:u.hand,sub:u.sub,boss:u.boss,hp:u.hp,max:u.max,shield:u.shield,next:u.next,cd:u.period??u.cd,melee:u.range<1.3,
    frost:u.freezeUntil>b.t||u.shatterUntil>b.t, fuse:u.fuse,damage:Math.round(u.damage||0)})),
-   effects:b.effects.filter(f=>!endHold||b.t+endHold-f.at<(f.dur||.75)),events:b.events.slice(-5),auto:b.auto,fac:b.facilities,witch:s.commander==="witch"&&!s.witchUsed};
+   effects:b.effects.filter(f=>!endHold||b.t+endHold-f.at<(f.dur||.75)),events:b.events.slice(-5),auto:b.auto,fac:b.facilities,witch:s.commander==="witch"&&!s.witchUsed&&!s.ritualUsed};
  const wave=E.WAVES[s.wave-1],enemies={};
  for(const batch of wave.batches)for(let j=0;j<batch.length;j+=2)enemies[batch[j]]=(enemies[batch[j]]||0)+batch[j+1];
  const opts=E.options(s),seen=new Set();
- return {state:s,info:{omen:E.omen(s),wave,enemies,enemy:E.ENEMIES,cmd:E.COMMANDERS,roles:E.ROLES,fac:E.FAC,items:E.ITEMS,
+ return {state:s,info:{souls:E.SOULS,omen:E.omen(s),wave,enemies,enemy:E.ENEMIES,cmd:E.COMMANDERS,roles:E.ROLES,fac:E.FAC,items:E.ITEMS,
  hands:E.HANDS,marks:E.MARK_NAMES,ess:E.ESSENCE,sup:E.SUPPLIES,ritual:E.ritualInfo(s),pop:E.usedPop(s),
  cost:E.COSTS[s.pop+1]||0,options:opts.map((o,i)=>({...o,i,title:o.units.map(u=>role(u.role)).join(" + "),mark:o.units.flatMap(u=>u.marks).map(m=>E.MARK_NAMES[m]).join(" ")})).filter(o=>{
  const k=[o.kind,o.title,o.mark,o.facility,o.units.map(u=>u.marks.join()).join("/")].join("|");if(seen.has(k))return false;seen.add(k);return true}),
@@ -43,6 +43,7 @@ function act([cmd,...a]){
    if(b.done){if(endHold<.68){endHold+=i*.05;return {...view(),t:b.t+endHold,ending:true}} E.finishBattle(s,b);b=null;persist()}
    return view();
  }
+ if(cmd==="focus"&&b){const ok=E.focusFire(b,i);return {...view(),ok}}
  if(cmd==="witch"&&b){const ok=E.witchSacrifice(s,b,i,j);return {...view(),ok}}
  if(b)return view();
  let ok=false;
@@ -53,7 +54,7 @@ function act([cmd,...a]){
  }else if(cmd==="lock"&&s.phase==="roll"&&s.rolled){s.dice[i].locked=!s.dice[i].locked;ok=true}
  else if(cmd==="gamble"&&s.commander==="gambler"&&s.rolled&&s.phase==="roll"&&!s.gamblerUsed){E.rollDie(s,s.dice[i]);s.gamblerUsed=true;ok=true}
  else if(cmd==="hand")ok=E.stageHand(s,E.options(s)[i]);
- else if(["roll","paidReroll","buyRewind","deployReserve","drillReserve","sacrificeReserve","sacrifice","chooseFacility","placeDecoy","expand","buySupply","train","refreshShop","buy","useItem","sellItem","nextWave","setSupplyPlan","setStance"].includes(cmd))ok=E[cmd](s,...a);
+ else if(["roll","paidReroll","buyRewind","deployReserve","drillReserve","sacrificeReserve","sacrifice","chooseFacility","placeDecoy","expand","buySupply","train","refreshShop","buy","useItem","sellItem","nextWave","setSupplyPlan","setStance","setSoul"].includes(cmd))ok=E[cmd](s,...a);
  if(ok)persist();
  return {...view(),ok:!!ok};
 }
